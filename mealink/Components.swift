@@ -1,6 +1,13 @@
+//
+//  Components.swift
+//  mealink
+//
+//  Reusable UI components with updated design system
+//
+
 import SwiftUI
 
-// MARK: - Shared UI
+// MARK: - Category Chip
 
 struct CategoryChip: View {
     let label: String
@@ -8,29 +15,34 @@ struct CategoryChip: View {
 
     var body: some View {
         Text(label)
-            .font(.system(size: 14, weight: .semibold))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(selected ? Color.white : Color.white.opacity(0.7))
-            .foregroundStyle(selected ? Color.black : Color.black.opacity(0.7))
+            .font(Typography.smallMedium)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .background(selected ? Color.secondary : Color.card)
+            .foregroundStyle(selected ? Color.white : Color.textLight)
             .clipShape(Capsule())
     }
 }
+
+// MARK: - Tag View
 
 struct TagView: View {
     let text: String
     var color: Color? = nil
+    var textColor: Color? = nil
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
-            .padding(.horizontal, 10)
+            .font(Typography.captionSemibold)
+            .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background((color ?? Color.white).opacity(0.8))
-            .foregroundStyle(color ?? Color.black)
+            .background(color ?? Color.success.opacity(0.15))
+            .foregroundStyle(textColor ?? Color.success)
             .clipShape(Capsule())
     }
 }
+
+// MARK: - Action Card
 
 struct ActionCard: View {
     let color: Color
@@ -47,13 +59,17 @@ struct ActionCard: View {
                 .frame(width: 48, height: 48)
                 .overlay(Image(systemName: icon).foregroundStyle(color))
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 16, weight: .bold))
-                Text(description).font(.system(size: 14)).foregroundStyle(.gray)
+                Text(title)
+                    .font(Typography.sectionTitle)
+                    .foregroundStyle(Color.textColor)
+                Text(description)
+                    .font(Typography.bodyMedium)
+                    .foregroundStyle(Color.textLight)
             }
             Spacer()
             Button(action: action) {
                 Text(actionLabel)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(Typography.bodySemibold)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(color.opacity(0.12))
@@ -61,80 +77,138 @@ struct ActionCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
         }
-        .padding(16)
-        .background(.white)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 6)
+        .cardStyle(cornerRadius: CornerRadius.xxl, padding: Spacing.lg)
     }
 }
+
+// MARK: - Inventory Card View
 
 struct InventoryCardView: View {
     let item: InventoryItem
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text(item.emoji).font(.system(size: 32))
-            VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .center, spacing: 14) {
+            // Icon background
+            RoundedRectangle(cornerRadius: CornerRadius.lg)
+                .fill(Color.bg)
+                .frame(width: 50, height: 50)
+                .overlay(
+                    Text(item.emoji)
+                        .font(.system(size: 28))
+                )
+
+            // Info section
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(item.name)
-                        .font(.system(size: 16, weight: .bold))
+                        .font(Typography.bodySemibold)
+                        .foregroundStyle(Color.textColor)
                     Spacer()
-                    HStack(spacing: 6) {
-                        Text(item.quantityLabel)
-                            .font(.system(size: 14, weight: .semibold))
-                        if item.alert {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Color(hex: "#E86F71"))
-                        }
+                    Text(item.quantityLabel)
+                        .font(Typography.bodySemibold)
+                        .foregroundStyle(Color.textColor)
+                }
+
+                // Progress bar
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(Color.border)
+                            .frame(height: 6)
+
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(progressColor(for: item))
+                            .frame(width: geo.size.width * CGFloat(item.fill), height: 6)
                     }
                 }
-                ProgressView(value: item.fill)
-                    .tint(colorForCategory(item.category))
-                    .scaleEffect(x: 1, y: 2, anchor: .center)
+                .frame(height: 6)
+
+                // Expiry text
                 if let expires = item.expiresAt, !expires.isEmpty {
-                    Text("期限: \(expires)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.gray)
-                }
-                if let loc = item.location, !loc.isEmpty {
-                    Text("場所: \(loc)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.gray)
+                    let daysLeft = calculateDaysLeft(expires)
+                    if let days = daysLeft {
+                        Text("\(days <= 2 ? "⚠️ " : "")あと\(days)日")
+                            .font(Typography.tinyRegular)
+                            .foregroundStyle(expiryTextColor(daysLeft: days))
+                    } else {
+                        Text("期限: \(expires)")
+                            .font(Typography.tinyRegular)
+                            .foregroundStyle(Color.textLight)
+                    }
                 }
             }
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
-        .background(.white)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 6)
+        .padding(14)
+        .background(Color.card)
+        .cornerRadius(CornerRadius.xl)
+        .shadow(
+            color: ShadowStyle.standard.color,
+            radius: ShadowStyle.standard.radius,
+            x: ShadowStyle.standard.x,
+            y: ShadowStyle.standard.y
+        )
     }
 
-    private func colorForCategory(_ cat: String) -> Color {
-        if cat.contains("肉") || cat.contains("魚") { return Color(hex: "#56ACC7") }
-        return Color(hex: "#E57675")
+    private func progressColor(for item: InventoryItem) -> Color {
+        if let expires = item.expiresAt, !expires.isEmpty {
+            let days = calculateDaysLeft(expires)
+            if let d = days {
+                if d <= 2 { return Color.danger }
+                if d <= 5 { return Color.warning }
+            }
+        }
+        return Color.accent
+    }
+
+    private func expiryTextColor(daysLeft: Int) -> Color {
+        if daysLeft <= 2 { return Color.danger }
+        if daysLeft <= 5 { return Color.warning }
+        return Color.textLight
+    }
+
+    private func calculateDaysLeft(_ dateString: String) -> Int? {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let expiryDate = formatter.date(from: dateString) else { return nil }
+        let calendar = Calendar.current
+        let components = calendar.dateComponents([.day], from: Date(), to: expiryDate)
+        return components.day
     }
 }
+
+// MARK: - Score Ring
 
 struct ScoreRing: View {
     let score: Int
+
     var body: some View {
         ZStack {
+            // Background circle
             Circle()
-                .stroke(Color(hex: "#BCEFD6").opacity(0.25), lineWidth: 14)
-                .frame(width: 160, height: 160)
+                .stroke(Color.border, lineWidth: 12)
+                .frame(width: 140, height: 140)
+
+            // Score circle
             Circle()
                 .trim(from: 0, to: CGFloat(score) / 100)
-                .stroke(Color(hex: "#F3A16E"), style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                .frame(width: 160, height: 160)
+                .stroke(Color.primary, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                .frame(width: 140, height: 140)
                 .rotationEffect(.degrees(-90))
-            VStack {
-                Text("今日の健康スコア").font(.system(size: 14, weight: .bold))
-                Text("\(score)点").font(.system(size: 32, weight: .heavy)).foregroundStyle(Color(hex: "#3E4B50"))
+
+            // Score text
+            HStack(alignment: .lastTextBaseline, spacing: 2) {
+                Text("\(score)")
+                    .font(Typography.scoreNumber)
+                    .foregroundStyle(Color.textColor)
+                Text("点")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Color.textLight)
             }
         }
     }
 }
+
+// MARK: - Radar Chart
 
 struct RadarChart: View {
     let values: [Double]
@@ -148,15 +222,19 @@ struct RadarChart: View {
             let labelPairs = Array(zip(0..<sides, labels))
 
             ZStack {
+                // Grid circles
                 ForEach(1..<5) { i in
                     Polygon(sides: sides, scale: Double(i) / 4.0)
                         .stroke(Color.gray.opacity(0.3), lineWidth: 1)
                 }
+
+                // Data polygon
                 Polygon(sides: sides, scales: values)
                     .fill(Color(hex: "#BCEFD6").opacity(0.25))
                 Polygon(sides: sides, scales: values)
                     .stroke(Color(hex: "#68C29E"), lineWidth: 2)
 
+                // Labels
                 ForEach(labelPairs, id: \.0) { pair in
                     let idx = pair.0
                     let text = pair.1
@@ -166,7 +244,7 @@ struct RadarChart: View {
                         y: center.y + sin(ang) * radius
                     )
                     Text(text)
-                        .font(.system(size: 12))
+                        .font(Typography.caption)
                         .position(labelPoint)
                 }
             }
@@ -199,39 +277,288 @@ struct Polygon: Shape {
     }
 }
 
+// MARK: - Guidance Bubble
+
 struct GuidanceBubble: View {
     let text: String
+
     var body: some View {
         HStack {
-            Image(systemName: "text.bubble")
-                .foregroundStyle(Color(hex: "#68C29E"))
+            Image(systemName: "lightbulb.circle.fill")
+                .foregroundStyle(Color.accent)
             Text(text)
-                .font(.system(size: 14, weight: .bold))
+                .font(Typography.bodyMedium)
+                .foregroundStyle(Color.accent)
             Spacer()
-            Image(systemName: "person.circle")
-                .foregroundStyle(Color(hex: "#68C29E"))
         }
-        .padding(12)
-        .background(Color(hex: "#BCEFD6").opacity(0.22))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, Spacing.lg)
+        .padding(.vertical, 10)
+        .background(Color(hex: "#E0F7F5"))
+        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.xxxl))
     }
 }
 
+// MARK: - Meal Row
+
 struct MealRow: View {
     let meal: MealLog
+
     var body: some View {
         HStack {
             Image(systemName: meal.icon)
-                .foregroundStyle(Color(hex: "#68C29E"))
-            Text("\(meal.time)：\(meal.menu)")
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: 24))
+                .foregroundStyle(Color.textLight)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(meal.time)
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.textLight)
+                Text(meal.menu)
+                    .font(Typography.bodyMedium)
+                    .foregroundStyle(Color.textColor)
+            }
             Spacer()
-            Image(systemName: "chevron.right").foregroundStyle(.gray)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14))
+                .foregroundStyle(Color.textLight)
+        }
+        .padding(.vertical, 12)
+        .overlay(
+            Rectangle()
+                .fill(Color.border)
+                .frame(height: 1),
+            alignment: .bottom
+        )
+    }
+}
+
+// MARK: - Recipe Card
+
+struct RecipeCard: View {
+    let recipe: DBRecipeSummaryRow
+    let onTap: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Image section
+            ZStack(alignment: .topTrailing) {
+                if let photoUrl = recipe.photo_url, let url = URL(string: photoUrl) {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        case .empty, .failure:
+                            gradientPlaceholder
+                        @unknown default:
+                            gradientPlaceholder
+                        }
+                    }
+                    .frame(height: 120)
+                    .clipped()
+                } else {
+                    gradientPlaceholder
+                        .frame(height: 120)
+                }
+
+                // Badge
+                if recipe.can_cook {
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("作れる")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.success)
+                    .foregroundStyle(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .padding(8)
+                } else {
+                    Text("不足\(recipe.shortage_items_count)")
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.warning)
+                        .foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .padding(8)
+                }
+            }
+
+            // Info section
+            VStack(alignment: .leading, spacing: 6) {
+                Text(recipe.recipe_name)
+                    .font(Typography.bodySemibold)
+                    .foregroundStyle(Color.textColor)
+                    .lineLimit(2)
+
+                HStack(spacing: 10) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 11))
+                        Text("\(recipe.cook_time ?? 0)分")
+                            .font(.system(size: 11))
+                    }
+                    HStack(spacing: 4) {
+                        Image(systemName: "person.2")
+                            .font(.system(size: 11))
+                        Text("\(recipe.servings ?? 0)人分")
+                            .font(.system(size: 11))
+                    }
+                }
+                .foregroundStyle(Color.textLight)
+            }
+            .padding(12)
+
+            // Add button
+            Button(action: onTap) {
+                Text("今日作る")
+                    .font(Typography.smallSemibold)
+                    .foregroundStyle(Color.primary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            }
+            .overlay(
+                Rectangle()
+                    .fill(Color.border)
+                    .frame(height: 1),
+                alignment: .top
+            )
+        }
+        .background(Color.card)
+        .cornerRadius(CornerRadius.xxl)
+        .shadow(
+            color: ShadowStyle.elevated.color,
+            radius: ShadowStyle.elevated.radius,
+            x: ShadowStyle.elevated.x,
+            y: ShadowStyle.elevated.y
+        )
+    }
+
+    private var gradientPlaceholder: some View {
+        LinearGradient(
+            colors: [Color.primaryLight, Color(hex: "#FFD4C4")],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .overlay(
+            Image(systemName: "fork.knife")
+                .font(.system(size: 48))
+                .foregroundStyle(Color.primary.opacity(0.5))
+        )
+    }
+}
+
+// MARK: - Suggestion Card
+
+struct SuggestionCard: View {
+    let recipe: DBRecipeSummaryRow
+    let onAdd: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            // Icon
+            RoundedRectangle(cornerRadius: CornerRadius.md)
+                .fill(Color.primaryLight)
+                .frame(width: 50, height: 50)
+                .overlay(
+                    Text("🍳")
+                        .font(.system(size: 32))
+                )
+
+            // Info
+            VStack(alignment: .leading, spacing: 4) {
+                Text(recipe.recipe_name)
+                    .font(Typography.bodySemibold)
+                    .foregroundStyle(Color.textColor)
+                    .lineLimit(1)
+
+                HStack(spacing: 8) {
+                    Text("\(recipe.cook_time ?? 0)分")
+                        .font(Typography.caption)
+                        .foregroundStyle(Color.textLight)
+
+                    if recipe.can_cook {
+                        Text("✓ 作れる")
+                            .font(Typography.caption)
+                            .foregroundStyle(Color.success)
+                            .fontWeight(.semibold)
+                    } else {
+                        Text("不足 \(recipe.shortage_items_count)")
+                            .font(Typography.caption)
+                            .foregroundStyle(Color.warning)
+                            .fontWeight(.semibold)
+                    }
+                }
+            }
+
+            Spacer()
+
+            // Add button
+            Button(action: onAdd) {
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.primary)
+                    .frame(width: 36, height: 36)
+                    .background(Color.primaryLight)
+                    .clipShape(Circle())
+            }
         }
         .padding(12)
-        .background(.white)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 4)
+        .background(Color.card)
+        .cornerRadius(CornerRadius.lg)
+        .shadow(
+            color: ShadowStyle.standard.color,
+            radius: ShadowStyle.standard.radius,
+            x: ShadowStyle.standard.x,
+            y: ShadowStyle.standard.y
+        )
+    }
+}
+
+// MARK: - Alert Card
+
+struct AlertCard: View {
+    let title: String
+    let message: String
+    let actionLabel: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("⚠️")
+                .font(.system(size: 24))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(Typography.smallSemibold)
+                    .foregroundStyle(Color.textColor)
+                Text(message)
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.textLight)
+            }
+
+            Spacer()
+
+            Button(action: action) {
+                Text(actionLabel)
+                    .font(Typography.captionSemibold)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Color.warning)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .padding(14)
+        .background(Color(hex: "#FFF8E1"))
+        .cornerRadius(CornerRadius.lg)
+        .overlay(
+            RoundedRectangle(cornerRadius: CornerRadius.lg)
+                .stroke(Color(hex: "#FFE082"), lineWidth: 1)
+        )
     }
 }
 

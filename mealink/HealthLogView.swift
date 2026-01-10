@@ -1,42 +1,142 @@
+//
+//  HealthLogView.swift
+//  mealink
+//
+//  Health score and meal log screen
+//
+
 import SwiftUI
 
 struct HealthLogView: View {
+    let healthScore: Int = 78
+    let nutritionData: [(String, Double)] = [
+        ("タンパク質", 0.75),
+        ("脂質", 0.60),
+        ("炭水化物", 0.85),
+        ("食物繊維", 0.45),
+        ("ビタミン", 0.70),
+    ]
     let meals: [MealLog] = [
-        .init(time: "朝", menu: "トースト", icon: "sun.max"),
-        .init(time: "昼", menu: "サラダチキン", icon: "cup.and.saucer"),
-        .init(time: "夜", menu: "未入力", icon: "moon.stars"),
+        .init(time: "朝", menu: "トースト・目玉焼き", icon: "sun.max.fill"),
+        .init(time: "昼", menu: "コンビニ弁当", icon: "cup.and.saucer.fill"),
+        .init(time: "夜", menu: "未入力", icon: "moon.stars.fill"),
     ]
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("記録と健康スコア")
-                    .font(.system(size: 26, weight: .heavy))
-                    .foregroundStyle(Color(hex: "#3E4B50"))
-                    .padding(.top, 8)
+            VStack(alignment: .leading, spacing: Spacing.lg) {
+                // Score card
+                VStack(spacing: Spacing.lg) {
+                    ScoreRing(score: healthScore)
 
-                VStack(spacing: 16) {
-                    ScoreRing(score: 78)
-                    Text("栄養バランス")
-                        .font(.system(size: 16, weight: .bold))
-                    RadarChart(values: [0.65, 0.5, 0.7, 0.45, 0.55], labels: ["食質", "酵素", "おはんや物", "脂質", "たんぱく質"])
-                        .frame(height: 200)
-                    GuidanceBubble(text: "あと野菜を一品食べましょう！")
+                    Text("今日の健康スコア")
+                        .font(Typography.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Color.textLight)
+
+                    GuidanceBubble(text: "💡 あと野菜を一品食べましょう！")
                 }
-                .padding()
-                .background(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 22))
-                .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 6)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Spacing.xxxl)
+                .padding(.horizontal, Spacing.xl)
+                .background(Color.card)
+                .cornerRadius(CornerRadius.card)
+                .shadow(
+                    color: ShadowStyle.elevated.color,
+                    radius: ShadowStyle.elevated.radius,
+                    x: ShadowStyle.elevated.x,
+                    y: ShadowStyle.elevated.y
+                )
 
-                Text("食事ログ")
-                    .font(.system(size: 18, weight: .bold))
-                ForEach(meals) { meal in
-                    MealRow(meal: meal)
+                // Nutrition card
+                VStack(alignment: .leading, spacing: Spacing.lg) {
+                    Text("栄養バランス")
+                        .font(Typography.sectionTitle)
+                        .foregroundStyle(Color.textColor)
+
+                    VStack(spacing: Spacing.md) {
+                        ForEach(Array(nutritionData.enumerated()), id: \.offset) { index, item in
+                            NutritionBar(label: item.0, value: item.1)
+                        }
+                    }
+                }
+                .padding(Spacing.xl)
+                .background(Color.card)
+                .cornerRadius(CornerRadius.xxxl)
+                .shadow(
+                    color: ShadowStyle.elevated.color,
+                    radius: ShadowStyle.elevated.radius,
+                    x: ShadowStyle.elevated.x,
+                    y: ShadowStyle.elevated.y
+                )
+
+                // Meals card
+                VStack(alignment: .leading, spacing: Spacing.lg) {
+                    Text("今日の食事")
+                        .font(Typography.sectionTitle)
+                        .foregroundStyle(Color.textColor)
+
+                    VStack(spacing: 0) {
+                        ForEach(meals) { meal in
+                            MealRow(meal: meal)
+                        }
+                    }
+                }
+                .padding(Spacing.xl)
+                .background(Color.card)
+                .cornerRadius(CornerRadius.xxxl)
+                .shadow(
+                    color: ShadowStyle.elevated.color,
+                    radius: ShadowStyle.elevated.radius,
+                    x: ShadowStyle.elevated.x,
+                    y: ShadowStyle.elevated.y
+                )
+            }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.xl)
+            .padding(.bottom, 100) // Space for tab bar
+        }
+        .background(Color(hex: "#F0F7F7"))
+    }
+}
+
+// MARK: - Nutrition Bar
+
+struct NutritionBar: View {
+    let label: String
+    let value: Double
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text(label)
+                    .font(Typography.small)
+                    .foregroundStyle(Color.textColor)
+                Spacer()
+                Text("\(Int(value * 100))%")
+                    .font(Typography.small)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color.textColor)
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.border)
+                        .frame(height: 8)
+
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(barColor(for: value))
+                        .frame(width: geo.size.width * CGFloat(value), height: 8)
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 24)
+            .frame(height: 8)
         }
-        .background(Color(hex: "#BCEFD6").opacity(0.45))
+    }
+
+    private func barColor(for value: Double) -> Color {
+        if value >= 0.7 { return Color.success }
+        if value >= 0.5 { return Color.warning }
+        return Color.danger
     }
 }

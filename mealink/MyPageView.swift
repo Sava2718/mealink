@@ -1,3 +1,10 @@
+//
+//  MyPageView.swift
+//  mealink
+//
+//  User profile and health screen
+//
+
 import SwiftUI
 import Combine
 #if canImport(Supabase)
@@ -10,23 +17,35 @@ struct MyPageView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if viewModel.showAuth {
-                    AuthView()
-                } else {
-                    HealthLogView()
-                }
-            }
-            .navigationTitle("マイページ")
-            .toolbar {
-                if !viewModel.showAuth {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button {
-                            showSettings = true
-                        } label: {
-                            Image(systemName: "line.3.horizontal.circle")
-                        }
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    if viewModel.showAuth {
+                        AuthView()
+                    } else {
+                        HealthLogView()
                     }
+                }
+
+                // Settings button overlay (top-right)
+                if !viewModel.showAuth {
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(Color.textLight)
+                            .frame(width: 40, height: 40)
+                            .background(Color.card)
+                            .clipShape(Circle())
+                            .shadow(
+                                color: ShadowStyle.standard.color,
+                                radius: ShadowStyle.standard.radius,
+                                x: ShadowStyle.standard.x,
+                                y: ShadowStyle.standard.y
+                            )
+                    }
+                    .padding(.trailing, Spacing.lg)
+                    .padding(.top, Spacing.xl + 50) // Below status bar
                 }
             }
             .background(
@@ -91,29 +110,50 @@ final class MyPageViewModel: ObservableObject {
 #endif
 }
 
-/// これまでのマイページ設定リストを右上メニューからプッシュ表示するビュー
+// MARK: - Settings View
+
 struct MyPageSettingsView: View {
     @ObservedObject var viewModel: MyPageViewModel
 
     var body: some View {
         List {
+            // User profile section
             Section {
-                HStack {
-                    Circle().fill(Color(hex: "#BCEFD6")).frame(width: 48, height: 48)
-                        .overlay(Image(systemName: "person.fill").foregroundStyle(.white))
-                    VStack(alignment: .leading) {
-                        Text(viewModel.displayName).font(.headline)
-                        Text("匿名ではありません").font(.subheadline).foregroundStyle(.gray)
+                HStack(spacing: Spacing.md) {
+                    Circle()
+                        .fill(Color.accent)
+                        .frame(width: 48, height: 48)
+                        .overlay(
+                            Image(systemName: "person.fill")
+                                .foregroundStyle(.white)
+                        )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(viewModel.displayName)
+                            .font(Typography.sectionTitle)
+                            .foregroundStyle(Color.textColor)
+                        Text("ログイン中")
+                            .font(Typography.caption)
+                            .foregroundStyle(Color.textLight)
                     }
                 }
+                .padding(.vertical, Spacing.sm)
             }
+
+            // Settings section
             Section {
                 Label("通知設定", systemImage: "bell")
+                    .font(Typography.body)
                 Label("プライバシー設定", systemImage: "lock")
+                    .font(Typography.body)
+            }
+
+            // Logout section
+            Section {
                 Button(role: .destructive) {
                     Task { await viewModel.logout() }
                 } label: {
                     Label("ログアウト", systemImage: "rectangle.portrait.and.arrow.forward")
+                        .font(Typography.body)
                 }
             }
         }
