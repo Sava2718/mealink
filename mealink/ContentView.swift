@@ -9,31 +9,33 @@ import SwiftUI
 
 struct ContentView: View {
     private let dataProvider: any DataProvider = SupabaseProviderFactory.make() ?? MockDataProvider()
-    @State private var selectedTab: Tab = .home
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            // Main content
-            TabView(selection: $selectedTab) {
-                HomeView(dataProvider: dataProvider)
-                    .tag(Tab.home)
+        TabView {
+            HomeView(dataProvider: dataProvider)
+                .tabItem {
+                    Label("ホーム", systemImage: "house")
+                }
 
-                InventoryView(dataProvider: dataProvider)
-                    .tag(Tab.inventory)
+            InventoryView(dataProvider: dataProvider)
+                .tabItem {
+                    Label("在庫", systemImage: "cabinet")
+                }
 
-                CaptureView()
-                    .tag(Tab.record)
+            CaptureView()
+                .tabItem {
+                    Label("記録", systemImage: "plus.circle.fill")
+                }
 
-                RecipeRootView(dataProvider: dataProvider)
-                    .tag(Tab.search)
+            RecipeRootView(dataProvider: dataProvider)
+                .tabItem {
+                    Label("検索", systemImage: "magnifyingglass")
+                }
 
-                MyPageView()
-                    .tag(Tab.mypage)
-            }
-            .background(Color.bg)
-
-            // Custom Tab Bar
-            CustomTabBar(selectedTab: $selectedTab)
+            MyPageView()
+                .tabItem {
+                    Label("マイページ", systemImage: "person.circle")
+                }
         }
         .preferredColorScheme(.light)
         .onAppear {
@@ -41,91 +43,6 @@ struct ContentView: View {
             print("[Supabase] moduleAvailable=\(SupabaseClients.shared.moduleAvailable), isConfigured=\(SupabaseClients.shared.isConfigured)")
 #endif
         }
-    }
-}
-
-// MARK: - Tab Enum
-
-enum Tab: String, CaseIterable {
-    case home = "ホーム"
-    case inventory = "在庫"
-    case record = "記録"
-    case search = "検索"
-    case mypage = "マイページ"
-
-    var icon: String {
-        switch self {
-        case .home: return "house"
-        case .inventory: return "cabinet"
-        case .record: return "plus"
-        case .search: return "magnifyingglass"
-        case .mypage: return "person.circle"
-        }
-    }
-}
-
-// MARK: - Custom Tab Bar
-
-struct CustomTabBar: View {
-    @Binding var selectedTab: Tab
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            ForEach(Tab.allCases, id: \.self) { tab in
-                if tab == .record {
-                    // Center FAB button
-                    Button {
-                        selectedTab = tab
-                    } label: {
-                        ZStack {
-                            Circle()
-                                .fill(Color.primary)
-                                .frame(width: 56, height: 56)
-                                .shadow(
-                                    color: ShadowStyle.fab.color,
-                                    radius: ShadowStyle.fab.radius,
-                                    x: ShadowStyle.fab.x,
-                                    y: ShadowStyle.fab.y
-                                )
-
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                    .offset(y: -20)
-                    .frame(maxWidth: .infinity)
-                } else {
-                    // Regular tab button
-                    Button {
-                        selectedTab = tab
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 24))
-                                .foregroundStyle(selectedTab == tab ? Color.primary : Color.textLight)
-
-                            Text(tab.rawValue)
-                                .font(Typography.tiny)
-                                .foregroundStyle(selectedTab == tab ? Color.primary : Color.textLight)
-                                .fontWeight(selectedTab == tab ? .semibold : .regular)
-                        }
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 12)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-        }
-        .frame(height: 80)
-        .background(Color.card)
-        .overlay(
-            Rectangle()
-                .fill(Color.border)
-                .frame(height: 1),
-            alignment: .top
-        )
-        .edgesIgnoringSafeArea(.bottom)
     }
 }
 
