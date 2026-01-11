@@ -75,6 +75,35 @@ final class DailyPlanRepository {
             .execute()
     }
 
+    // MARK: - Junction Table RPC Methods
+
+    /// Add recipe to today's dinner via RPC
+    func addRecipeToDinnerPlan(recipeId: UUID) async throws {
+        _ = try await client
+            .rpc("rpc_add_recipe_to_today_dinner", params: ["p_recipe_id": recipeId.uuidString])
+            .execute()
+    }
+
+    /// Remove recipe from today's dinner via RPC
+    func removeRecipeFromDinnerPlan(recipeId: UUID) async throws {
+        _ = try await client
+            .rpc("rpc_remove_recipe_from_today_dinner", params: ["p_recipe_id": recipeId.uuidString])
+            .execute()
+    }
+
+    /// Replace recipe in today's dinner via RPC
+    func replaceRecipeInDinnerPlan(oldRecipeId: UUID, newRecipeId: UUID) async throws {
+        _ = try await client
+            .rpc(
+                "rpc_replace_recipe_in_today_dinner",
+                params: [
+                    "p_old_recipe_id": oldRecipeId.uuidString,
+                    "p_new_recipe_id": newRecipeId.uuidString
+                ]
+            )
+            .execute()
+    }
+
     private func requireUserId() throws -> UUID {
         guard let uid = client.auth.currentSession?.user.id else {
             throw AuthRequiredError()

@@ -57,11 +57,12 @@ private struct HomeView: View {
     private let planRepo = DailyPlanRepository()
 
     @State private var plan: DailyPlan?
-    @State private var plannedRecipe: DBRecipeSummaryRow?
+    @State private var plannedRecipes: [DBRecipeSummaryRow] = []
     @State private var suggestions: [DBRecipeSummaryRow] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
-    @State private var showSearch = false
+    @State private var isAddingRecipe = false
+    @State private var replacingIndex: Int?
 
     var body: some View {
         NavigationStack {
@@ -94,21 +95,33 @@ private struct HomeView: View {
                     } else {
                         // Today's menu section
                         VStack(spacing: Spacing.md) {
-                            if let recipe = plannedRecipe {
-                                MainMenuCard(recipe: recipe)
+                            if !plannedRecipes.isEmpty {
+                                // Display all planned recipes
+                                let _ = print("🍽️ [HomeView] Displaying \(plannedRecipes.count) recipes")
+                                ForEach(plannedRecipes.indices, id: \.self) { index in
+                                    let recipe = plannedRecipes[index]
+                                    VStack(spacing: Spacing.sm) {
+                                        MainMenuCard(recipe: recipe)
 
-                                HStack(spacing: Spacing.sm) {
-                                    Button("変更") { showSearch = true }
-                                        .secondaryButtonStyle()
+                                        HStack(spacing: Spacing.sm) {
+                                            Button("変更") {
+                                                replacingIndex = index
+                                                isAddingRecipe = true
+                                            }
+                                            .secondaryButtonStyle()
 
-                                    Button("削除") {
-                                        // TODO: Delete action
+                                            Button("削除") {
+                                                removeRecipe(at: index)
+                                            }
+                                            .dangerButtonStyle()
+                                        }
                                     }
-                                    .dangerButtonStyle()
                                 }
 
+                                // Add another dish button
                                 Button {
-                                    showSearch = true
+                                    replacingIndex = nil
+                                    isAddingRecipe = true
                                 } label: {
                                     HStack {
                                         Image(systemName: "plus")
@@ -137,7 +150,8 @@ private struct HomeView: View {
                                         .font(Typography.body)
                                         .foregroundStyle(Color.textLight)
                                     Button("献立を探す") {
-                                        showSearch = true
+                                        replacingIndex = nil
+                                        isAddingRecipe = true
                                     }
                                     .primaryButtonStyle()
                                 }
@@ -155,7 +169,8 @@ private struct HomeView: View {
                                         .foregroundStyle(Color.textColor)
                                     Spacer()
                                     Button {
-                                        showSearch = true
+                                        replacingIndex = nil
+                                        isAddingRecipe = true
                                     } label: {
                                         HStack(spacing: 2) {
                                             Text("もっと見る")
@@ -193,13 +208,13 @@ private struct HomeView: View {
             }
             .background(Color.bg)
             .task { await loadData() }
-            .navigationDestination(isPresented: $showSearch) {
-                SearchView(
-                    dataProvider: dataProvider,
-                    planRepo: planRepo
-                ) {
-                    showSearch = false
-                    Task { await loadData() }
+            .navigationDestination(isPresented: $isAddingRecipe) {
+                AddRecipeView(
+                    dataProvider: dataProvider
+                ) { selectedRecipe in
+                    addRecipe(selectedRecipe)
+                    replacingIndex = nil
+                    isAddingRecipe = false
                 }
             }
         }
@@ -210,31 +225,61 @@ private struct HomeView: View {
         isLoading = true
         errorMessage = nil
         do {
-            // Load today's plan
-            guard let repo = planRepo else {
-                errorMessage = "Supabaseが利用できません"
-                isLoading = false
-                return
-            }
-            let fetchedPlan = try await repo.fetchTodayDinnerPlan()
-            plan = fetchedPlan
+            // NEW: Directly fetch today's dinner recipes via RPC
+            plannedRecipes = try await dataProvider.fetchTodayDinnerRecipes()
+            print("🍽️ [HomeView] Loaded \(plannedRecipes.count) dinner recipes")
 
-            // Load recipes
+            // Load suggestions (unchanged)
             let allRecipes = try await dataProvider.fetchRecipeSummary()
-
-            // Find planned recipe
-            if let recipeId = fetchedPlan?.planned_recipe_id {
-                plannedRecipe = allRecipes.first { $0.recipe_id == recipeId }
-            } else {
-                plannedRecipe = nil
-            }
-
-            // Get suggestions (can cook recipes)
             suggestions = Array(allRecipes.filter { $0.can_cook }.prefix(4))
         } catch {
             errorMessage = error.localizedDescription
+            print("❌ [HomeView] Error loading data: \(error)")
         }
         isLoading = false
+    }
+
+    private func addRecipe(_ recipe: DBRecipeSummaryRow) {
+        print("🔍 [HomeView] Adding recipe: \(recipe.recipe_name)")
+
+        Task {
+            guard let repo = planRepo else { return }
+            do {
+                if let index = replacingIndex, index < plannedRecipes.count {
+                    // Replace existing recipe
+                    let oldRecipeId = plannedRecipes[index].recipe_id
+                    try await repo.replaceRecipeInDinnerPlan(oldRecipeId: oldRecipeId, newRecipeId: recipe.recipe_id)
+                } else if !plannedRecipes.contains(where: { $0.recipe_id == recipe.recipe_id }) {
+                    // Add new recipe
+                    try await repo.addRecipeToDinnerPlan(recipeId: recipe.recipe_id)
+                }
+
+                // Reload to sync with backend
+                await loadData()
+            } catch {
+                await MainActor.run {
+                    errorMessage = "献立の保存に失敗しました。\n\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func removeRecipe(at index: Int) {
+        guard index < plannedRecipes.count else { return }
+        let removedRecipe = plannedRecipes[index]
+        print("🗑️ [HomeView] Removing recipe: \(removedRecipe.recipe_name)")
+
+        Task {
+            guard let repo = planRepo else { return }
+            do {
+                try await repo.removeRecipeFromDinnerPlan(recipeId: removedRecipe.recipe_id)
+                await loadData()
+            } catch {
+                await MainActor.run {
+                    errorMessage = "献立の削除に失敗しました。\n\(error.localizedDescription)"
+                }
+            }
+        }
     }
 }
 
@@ -368,64 +413,116 @@ private struct RecipeRootView: View {
     }
 }
 
-// MARK: - Search View
+// MARK: - Add Recipe View
 
-private struct SearchView: View {
+private struct AddRecipeView: View {
     let dataProvider: any DataProvider
-    let planRepo: DailyPlanRepository?
-    let onDecide: () -> Void
+    let onSelect: (DBRecipeSummaryRow) -> Void
 
     @State private var recipes: [DBRecipeSummaryRow] = []
+    @State private var selectedCuisine: String = "すべて"
+    @State private var searchText: String = ""
+    @State private var showCanMakeOnly: Bool = false
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        List {
-            if isLoading {
-                HStack { Spacer(); ProgressView(); Spacer() }
-            } else if let message = errorMessage {
-                Text(message).foregroundColor(.danger)
-            } else {
-                ForEach(recipes) { recipe in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(recipe.recipe_name)
-                            .font(Typography.sectionTitle)
-                        HStack(spacing: 8) {
-                            if let m = recipe.cook_time {
-                                Text("約\(m)分")
-                                    .font(Typography.caption)
-                            }
-                            if let s = recipe.servings {
-                                Text("\(s)人前")
-                                    .font(Typography.caption)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.lg) {
+                // Search bar
+                HStack(spacing: Spacing.md) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(Color.textLight)
+                    TextField("レシピ検索...", text: $searchText)
+                        .font(Typography.body)
+                        .foregroundStyle(Color.textColor)
+                }
+                .padding(.horizontal, Spacing.lg)
+                .padding(.vertical, 14)
+                .background(Color.card)
+                .cornerRadius(CornerRadius.lg)
+
+                // Category chips
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Spacing.sm) {
+                        ForEach(categories, id: \.self) { category in
+                            CategoryChip(
+                                label: category,
+                                selected: category == selectedCuisine
+                            )
+                            .onTapGesture {
+                                selectedCuisine = category
                             }
                         }
+                    }
+                }
+
+                // Filter info bar
+                HStack {
+                    Text("\(filteredRecipes.count)件")
+                        .font(Typography.small)
                         .foregroundStyle(Color.textLight)
 
-                        Button {
-                            Task {
-                                do {
-                                    guard let repo = planRepo else {
-                                        errorMessage = "Supabaseが利用できません"
-                                        return
-                                    }
-                                    try await repo.upsertTodayDinner(planRecipeId: recipe.recipe_id)
-                                    onDecide()
-                                } catch {
-                                    errorMessage = error.localizedDescription
+                    Spacer()
+
+                    HStack(spacing: Spacing.sm) {
+                        Text("作れるものだけ")
+                            .font(Typography.small)
+                            .foregroundStyle(Color.textLight)
+
+                        Toggle("", isOn: $showCanMakeOnly)
+                            .labelsHidden()
+                            .scaleEffect(0.8)
+                    }
+                }
+
+                // Recipe grid
+                if isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, Spacing.xxxl)
+                } else if let message = errorMessage {
+                    Text(message)
+                        .foregroundColor(.danger)
+                        .font(Typography.bodyMedium)
+                } else {
+                    let list = filteredRecipes
+                    if list.isEmpty {
+                        VStack(spacing: Spacing.lg) {
+                            Text("🔍")
+                                .font(.system(size: 48))
+                            Text("該当するレシピがありません")
+                                .font(Typography.body)
+                                .foregroundStyle(Color.textLight)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Spacing.xxxl)
+                    } else {
+                        LazyVGrid(
+                            columns: [
+                                GridItem(.flexible(), spacing: 12),
+                                GridItem(.flexible(), spacing: 12)
+                            ],
+                            spacing: 12
+                        ) {
+                            ForEach(list) { recipe in
+                                RecipeCard(recipe: recipe) {
+                                    print("📝 [AddRecipeView] Recipe card tapped: \(recipe.recipe_name)")
+                                    onSelect(recipe)
                                 }
                             }
-                        } label: {
-                            Text("今日はこれにする")
-                                .frame(maxWidth: .infinity)
                         }
-                        .primaryButtonStyle(cornerRadius: CornerRadius.md)
                     }
-                    .padding(.vertical, 4)
                 }
             }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.xl)
+            .padding(.bottom, 100)
         }
-        .navigationTitle("献立を選ぶ")
+        .background(Color.bg)
+        .navigationTitle("レシピを選ぶ")
+        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
 
@@ -434,9 +531,52 @@ private struct SearchView: View {
         errorMessage = nil
         do {
             recipes = try await dataProvider.fetchRecipeSummary()
+            if !categories.contains(selectedCuisine) { selectedCuisine = "すべて" }
+            isLoading = false
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = "レシピの取得に失敗しました。\n\(error.localizedDescription)"
+            isLoading = false
         }
-        isLoading = false
+    }
+
+    private var categories: [String] {
+        let allCategories = ["すべて", "主菜", "副菜", "汁物", "ごはん", "麺類"]
+        return allCategories
+    }
+
+    private var filteredRecipes: [DBRecipeSummaryRow] {
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Search filter
+        let searchFiltered: [DBRecipeSummaryRow]
+        if trimmed.isEmpty {
+            searchFiltered = recipes
+        } else {
+            searchFiltered = recipes.filter { $0.recipe_name.localizedCaseInsensitiveContains(trimmed) }
+        }
+
+        // Category filter
+        let categoryFiltered: [DBRecipeSummaryRow]
+        if selectedCuisine == "すべて" {
+            categoryFiltered = searchFiltered
+        } else {
+            categoryFiltered = searchFiltered.filter {
+                normalizedCuisine($0.cuisine) == selectedCuisine
+            }
+        }
+
+        // Can make filter
+        if showCanMakeOnly {
+            return categoryFiltered.filter { $0.can_cook }
+        } else {
+            return categoryFiltered
+        }
+    }
+
+    private func normalizedCuisine(_ cuisine: String?) -> String {
+        guard let c = cuisine?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty else {
+            return "未分類"
+        }
+        return c
     }
 }

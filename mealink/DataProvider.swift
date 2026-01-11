@@ -4,6 +4,7 @@ protocol DataProvider {
     func fetchRecipeSummary() async throws -> [DBRecipeSummaryRow]
     func fetchRecipeRequirements(recipeId: UUID) async throws -> [DBRecipeRequirementRow]
     func fetchInventory() async throws -> [InventoryItem]
+    func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow]
 }
 
 struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
@@ -92,6 +93,41 @@ final class MockDataProvider: DataProvider {
             InventoryItem(name: "鶏むね肉", quantityLabel: "あと2日", fill: 0.75, emoji: "🍗", category: "肉・魚"),
         ]
     }
+
+    func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow] {
+        [
+            DBRecipeSummaryRow(
+                recipe_id: UUID(),
+                recipe_name: "鶏肉と野菜のパステルグリル",
+                cuisine: "洋食",
+                cook_time: 15,
+                servings: 2,
+                photo_url: nil,
+                shortage_items_count: 1,
+                can_cook: false
+            ),
+            DBRecipeSummaryRow(
+                recipe_id: UUID(),
+                recipe_name: "味噌汁",
+                cuisine: "汁物",
+                cook_time: 10,
+                servings: 2,
+                photo_url: nil,
+                shortage_items_count: 0,
+                can_cook: true
+            ),
+            DBRecipeSummaryRow(
+                recipe_id: UUID(),
+                recipe_name: "サラダ",
+                cuisine: "副菜",
+                cook_time: 5,
+                servings: 2,
+                photo_url: nil,
+                shortage_items_count: 0,
+                can_cook: true
+            )
+        ]
+    }
 }
 
 #if canImport(Supabase)
@@ -161,6 +197,38 @@ ingredients:ingredient_id(
             .execute()
         let rows: [InventoryRow] = try decodeResponse(data: response.data)
         return rows.map { $0.toDomain() }
+    }
+
+    func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow] {
+        // Calculate today's date in JST (same pattern as DailyPlanRepository)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo") ?? .current
+        let comps = calendar.dateComponents([.year, .month, .day], from: Date())
+        let date = calendar.date(from: comps) ?? Date()
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        let todayString = formatter.string(from: date)
+
+        let response = try await client
+            .rpc(
+                "rpc_today_dinner_recipes",
+                params: ["p_plan_date": todayString]
+            )
+            .execute()
+
+        let raw = String(data: response.data ?? Data(), encoding: .utf8)
+        if let raw { print("[TodayDinnerRecipes] raw json:", raw) }
+
+        do {
+            let rows: [DBRecipeSummaryRow] = try decodeResponse(data: response.data)
+            print("[TodayDinnerRecipes] count:", rows.count)
+            return rows
+        } catch {
+            if let raw { print("[TodayDinnerRecipes] decode error raw:", raw) }
+            throw error
+        }
     }
 }
 
