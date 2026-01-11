@@ -85,10 +85,7 @@
 
 RPC一覧
 1. rpc_add_recipe_to_today_dinner
-CREATE OR REPLACE FUNCTION public.rpc_add_recipe_to_today_dinner(p_recipe_id uuid)
- RETURNS void
- LANGUAGE plpgsql
-AS $function$
+
 DECLARE
   v_user_id UUID;
   v_plan_id UUID;
@@ -99,8 +96,8 @@ BEGIN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
 
-  -- Get or create today's dinner plan
-  SELECT rpc_get_or_create_daily_plan(CURRENT_DATE, 'dinner') INTO v_plan_id;
+  -- Get or create dinner plan for specified date
+  SELECT rpc_get_or_create_daily_plan(p_plan_date, 'dinner') INTO v_plan_id;
 
   -- Check if recipe already exists in plan
   IF EXISTS (
@@ -119,13 +116,10 @@ BEGIN
   INSERT INTO daily_plan_recipes (daily_plan_id, recipe_id, sort_order)
   VALUES (v_plan_id, p_recipe_id, v_next_order);
 END;
-$function$
+
 
 2. rpc_get_or_create_daily_plan
-CREATE OR REPLACE FUNCTION public.rpc_get_or_create_daily_plan(p_plan_date date, p_meal_slot text)
- RETURNS uuid
- LANGUAGE plpgsql
-AS $function$
+
 DECLARE
   v_user_id UUID;
   v_plan_id UUID;
@@ -155,7 +149,7 @@ BEGIN
 
   RETURN v_plan_id;
 END;
-$function$
+
 
 3. rpc_recipe_requirements
 CREATE OR REPLACE FUNCTION public.rpc_recipe_requirements(p_recipe_id uuid)
@@ -174,10 +168,7 @@ $function$
 
 
 4. rpc_recipe_summary
-CREATE OR REPLACE FUNCTION public.rpc_recipe_summary()
- RETURNS TABLE(recipe_id uuid, recipe_name text, photo_url text, cook_time integer, servings integer, can_cook boolean, shortage_items_count integer)
- LANGUAGE sql
-AS $function$
+
   select
     r.id as recipe_id,
     r.name as recipe_name,
@@ -192,13 +183,10 @@ AS $function$
     v.can_cook desc,
     v.shortage_items_count asc,
     r.cook_time asc;
-$function$
+
 
 5. rpc_remove_recipe_from_today_dinner
-CREATE OR REPLACE FUNCTION public.rpc_remove_recipe_from_today_dinner(p_recipe_id uuid)
- RETURNS void
- LANGUAGE plpgsql
-AS $function$
+
 DECLARE
   v_user_id UUID;
   v_plan_id UUID;
@@ -208,11 +196,11 @@ BEGIN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
 
-  -- Find today's dinner plan
+  -- Find dinner plan for specified date
   SELECT id INTO v_plan_id
   FROM daily_plans
   WHERE user_id = v_user_id
-    AND plan_date = CURRENT_DATE
+    AND plan_date = p_plan_date
     AND meal_slot = 'dinner'
   LIMIT 1;
 
@@ -224,14 +212,11 @@ BEGIN
   DELETE FROM daily_plan_recipes
   WHERE daily_plan_id = v_plan_id AND recipe_id = p_recipe_id;
 END;
-$function$
+
 
 
 6. rpc_replace_recipe_in_today_dinner
-CREATE OR REPLACE FUNCTION public.rpc_replace_recipe_in_today_dinner(p_old_recipe_id uuid, p_new_recipe_id uuid)
- RETURNS void
- LANGUAGE plpgsql
-AS $function$
+
 DECLARE
   v_user_id UUID;
   v_plan_id UUID;
@@ -242,16 +227,16 @@ BEGIN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
 
-  -- Find today's dinner plan
+  -- Find dinner plan for specified date
   SELECT id INTO v_plan_id
   FROM daily_plans
   WHERE user_id = v_user_id
-    AND plan_date = CURRENT_DATE
+    AND plan_date = p_plan_date
     AND meal_slot = 'dinner'
   LIMIT 1;
 
   IF v_plan_id IS NULL THEN
-    RAISE EXCEPTION 'No dinner plan found for today';
+    RAISE EXCEPTION 'No dinner plan found for specified date';
   END IF;
 
   -- Get sort_order of old recipe
@@ -260,7 +245,7 @@ BEGIN
   WHERE daily_plan_id = v_plan_id AND recipe_id = p_old_recipe_id;
 
   IF v_sort_order IS NULL THEN
-    RAISE EXCEPTION 'Old recipe not found in today''s dinner plan';
+    RAISE EXCEPTION 'Old recipe not found in dinner plan';
   END IF;
 
   -- Delete old recipe
@@ -272,70 +257,67 @@ BEGIN
   VALUES (v_plan_id, p_new_recipe_id, v_sort_order)
   ON CONFLICT (daily_plan_id, recipe_id) DO NOTHING;
 END;
-$function$
+
 
 7. rpc_today_dinner_recipes
-CREATE OR REPLACE FUNCTION public.rpc_today_dinner_recipes(p_plan_date date DEFAULT CURRENT_DATE)
- RETURNS TABLE(recipe_id uuid, recipe_name text, cuisine text, cook_time integer, servings integer, photo_url text, shortage_items_count integer, can_cook boolean, sort_order integer)
- LANGUAGE plpgsql
-AS $function$
-declare
+
+DECLARE
   v_user_id uuid;
-begin
+BEGIN
   v_user_id := auth.uid();
 
-  if v_user_id is null then
-    raise exception 'Not authenticated';
-  end if;
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
 
-  return query
-  with dinner_plan as (
-    select dp.id as plan_id
-    from daily_plans dp
-    where dp.user_id = v_user_id
-      and dp.plan_date = p_plan_date
-      and dp.meal_slot = 'dinner'
-    limit 1
+  RETURN QUERY
+  WITH dinner_plan AS (
+    SELECT dp.id AS plan_id
+    FROM daily_plans dp
+    WHERE dp.user_id = v_user_id
+      AND dp.plan_date = p_plan_date
+      AND dp.meal_slot = 'dinner'
+    LIMIT 1
   ),
-  plan_recipes as (
-    select
+  plan_recipes AS (
+    SELECT
       dpr.recipe_id,
       dpr.sort_order
-    from daily_plan_recipes dpr
-    inner join dinner_plan dp on dpr.daily_plan_id = dp.plan_id
-    order by dpr.sort_order
+    FROM daily_plan_recipes dpr
+    INNER JOIN dinner_plan dp ON dpr.daily_plan_id = dp.plan_id
+    ORDER BY dpr.sort_order
   ),
-  user_inventory as (
-    select
+  user_inventory AS (
+    SELECT
       ingredients_id,
-      sum(quantity) as total_quantity
-    from inventory
-    where user_id = v_user_id
-    group by ingredients_id
+      SUM(quantity) AS total_quantity
+    FROM inventory
+    WHERE user_id = v_user_id
+    GROUP BY ingredients_id
   ),
-  recipe_details as (
-    select
-      r.id as recipe_id,
-      r.name as recipe_name,
+  recipe_details AS (
+    SELECT
+      r.id AS recipe_id,
+      r.name AS recipe_name,
       r.cuisine,
-      r.cook_time as cook_time,
+      r.cook_time,
       r.servings,
       r.photo_url,
       pr.sort_order,
-      coalesce(
+      COALESCE(
         (
-          select count(*)
-          from recipes_ingredients ri
-          left join user_inventory ui on ui.ingredients_id = ri.ingredients_id
-          where ri.recipes_id = r.id
-            and coalesce(ui.total_quantity, 0) < coalesce(ri.amount, 0)
+          SELECT COUNT(*)::integer
+          FROM recipes_ingredients ri
+          LEFT JOIN user_inventory ui ON ui.ingredients_id = ri.ingredients_id
+          WHERE ri.recipes_id = r.id
+            AND COALESCE(ui.total_quantity, 0) < COALESCE(ri.amount, 0)
         ),
         0
-      ) as shortage_items_count
-    from recipes r
-    inner join plan_recipes pr on r.id = pr.recipe_id
+      ) AS shortage_items_count
+    FROM recipes r
+    INNER JOIN plan_recipes pr ON r.id = pr.recipe_id
   )
-  select
+  SELECT
     rd.recipe_id,
     rd.recipe_name,
     rd.cuisine,
@@ -343,10 +325,8 @@ begin
     rd.servings,
     rd.photo_url,
     rd.shortage_items_count,
-    (rd.shortage_items_count = 0) as can_cook,
+    (rd.shortage_items_count = 0) AS can_cook,
     rd.sort_order
-  from recipe_details rd
-  order by rd.sort_order;
-
-end;
-$function$
+  FROM recipe_details rd
+  ORDER BY rd.sort_order;
+END;
