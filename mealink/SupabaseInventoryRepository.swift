@@ -203,10 +203,6 @@ private struct InventoryInsertRow: Encodable {
 }
 
 private func decodeResponse<T: Decodable>(data: Data?) throws -> T {
-    let decoder = JSONDecoder()
-    guard let data else {
-        throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Empty response"))
-    }
-    return try decoder.decode(T.self, from: data)
+    return try JSONDecoderUtil.decode(T.self, from: data)
 }
 #endif

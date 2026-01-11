@@ -132,12 +132,7 @@ final class MockDataProvider: DataProvider {
     }
 
     private func extractUnit(from label: String) -> String {
-        // Simple unit extraction for mock (本, 個, g, etc.)
-        if label.contains("本") { return "本" }
-        if label.contains("個") { return "個" }
-        if label.contains("g") { return "g" }
-        if label.contains("玉") { return "玉" }
-        return ""
+        return UnitExtractor.extract(from: label)
     }
 
     func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow] {
@@ -298,17 +293,7 @@ ingredients:ingredients_id(
     }
 
     private func extractUnit(from label: String) -> String {
-        // Extract unit from quantityLabel (e.g., "2個" -> "個", "300g" -> "g")
-        if label.contains("本") { return "本" }
-        if label.contains("個") { return "個" }
-        if label.contains("g") { return "g" }
-        if label.contains("kg") { return "kg" }
-        if label.contains("玉") { return "玉" }
-        if label.contains("ml") { return "ml" }
-        if label.contains("L") { return "L" }
-        if label.contains("枚") { return "枚" }
-        if label.contains("パック") { return "パック" }
-        return ""
+        return UnitExtractor.extract(from: label)
     }
 
     private func isExpiringSoon(expiresAt: String?) -> Bool {
@@ -325,16 +310,8 @@ ingredients:ingredients_id(
     }
 
     func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow] {
-        // Calculate today's date in JST (same pattern as DailyPlanRepository)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo") ?? .current
-        let comps = calendar.dateComponents([.year, .month, .day], from: Date())
-        let date = calendar.date(from: comps) ?? Date()
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
-        let todayString = formatter.string(from: date)
+        // Use DateFormatterUtil for consistent date formatting
+        let todayString = DateFormatterUtil.todayString()
 
         let response = try await client
             .rpc(
@@ -403,11 +380,7 @@ private struct IngredientRow: Decodable {
 // MARK: - Decode helper
 
 private func decodeResponse<T: Decodable>(data: Data?) throws -> T {
-    let decoder = JSONDecoder()
-    guard let data else {
-        throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Empty response"))
-    }
-    return try decoder.decode(T.self, from: data)
+    return try JSONDecoderUtil.decode(T.self, from: data)
 }
 
 private func emojiFor(category: String) -> String {

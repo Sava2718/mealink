@@ -296,10 +296,7 @@ private struct HomeView: View {
 
 private struct DateChip: View {
     var body: some View {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "M月d日(E)"
-        formatter.locale = Locale(identifier: "ja_JP")
-        let dateString = formatter.string(from: Date())
+        let dateString = DateFormatterUtil.jpMonthDayWeekday.string(from: Date())
 
         return Text(dateString)
             .font(Typography.caption)
@@ -583,9 +580,6 @@ private struct AddRecipeView: View {
     }
 
     private func normalizedCuisine(_ cuisine: String?) -> String {
-        guard let c = cuisine?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty else {
-            return "未分類"
-        }
-        return c
+        return String.normalizedCuisine(cuisine)
     }
 }

@@ -173,9 +173,6 @@ struct TodayMenuView: View {
 
     // Normalize cuisine (nil/empty -> "未分類")
     private func normalizedCuisine(_ cuisine: String?) -> String {
-        guard let c = cuisine?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty else {
-            return "未分類"
-        }
-        return c
+        return String.normalizedCuisine(cuisine)
     }
 }

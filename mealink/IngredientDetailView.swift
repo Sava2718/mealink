@@ -38,7 +38,7 @@ struct IngredientDetailView: View {
                             .font(Typography.pageTitle)
                             .foregroundStyle(Color.textColor)
 
-                        Text("合計: \(formatQuantity(ingredient.totalQuantity))\(ingredient.unit)")
+                        Text("合計: \(QuantityFormatter.format(ingredient.totalQuantity))\(ingredient.unit)")
                             .font(Typography.heading)
                             .foregroundStyle(Color.primary)
                     }
@@ -124,7 +124,7 @@ struct IngredientDetailView: View {
                         id: record.id,
                         ingredientId: record.ingredientId,
                         name: record.name,
-                        quantityLabel: "\(formatQuantity(quantity))\(unit)",
+                        quantityLabel: "\(QuantityFormatter.format(quantity))\(unit)",
                         fill: min(max(quantity / 5.0, 0), 1),
                         emoji: record.emoji,
                         category: record.category,
@@ -189,13 +189,6 @@ struct IngredientDetailView: View {
         }
     }
 
-    private func formatQuantity(_ quantity: Double) -> String {
-        if quantity.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(Int(quantity))
-        } else {
-            return String(format: "%.1f", quantity)
-        }
-    }
 }
 
 // MARK: - Inventory Record Card
@@ -269,39 +262,11 @@ struct InventoryRecordCard: View {
     }
 
     private func formatExpiryDate(_ dateString: String) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        guard let date = formatter.date(from: dateString) else { return dateString }
-
-        let calendar = Calendar.current
-        let components = calendar.dateComponents([.day], from: Date(), to: date)
-
-        if let days = components.day {
-            if days == 0 {
-                return "今日"
-            } else if days == 1 {
-                return "明日"
-            } else if days < 0 {
-                return "期限切れ"
-            } else {
-                return "あと\(days)日"
-            }
-        }
-        return dateString
+        return ExpiryDateFormatter.formatExpiry(dateString)
     }
 
     private func isExpiringSoon(_ dateString: String) -> Bool {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        guard let date = formatter.date(from: dateString) else { return false }
-
-        let calendar = Calendar.current
-        let components = calendar.dateComponents([.day], from: Date(), to: date)
-
-        if let days = components.day {
-            return days <= 3
-        }
-        return false
+        return ExpiryDateFormatter.isExpiringSoon(dateString)
     }
 }
 
@@ -383,28 +348,16 @@ struct EditInventoryRecordView: View {
                 quantity = numericString
                 unit = extractUnit(from: record.quantityLabel)
                 location = record.location ?? "冷蔵庫"
-                if let expiryString = record.expiresAt {
-                    let formatter = DateFormatter()
-                    formatter.dateFormat = "yyyy-MM-dd"
-                    if let date = formatter.date(from: expiryString) {
-                        expiresAt = date
-                    }
+                if let expiryString = record.expiresAt,
+                   let date = DateFormatterUtil.toDate(expiryString) {
+                    expiresAt = date
                 }
             }
         }
     }
 
     private func extractUnit(from label: String) -> String {
-        if label.contains("本") { return "本" }
-        if label.contains("個") { return "個" }
-        if label.contains("g") { return "g" }
-        if label.contains("kg") { return "kg" }
-        if label.contains("玉") { return "玉" }
-        if label.contains("ml") { return "ml" }
-        if label.contains("L") { return "L" }
-        if label.contains("枚") { return "枚" }
-        if label.contains("パック") { return "パック" }
-        return ""
+        return UnitExtractor.extract(from: label)
     }
 
     private func saveChanges() {
@@ -414,9 +367,7 @@ struct EditInventoryRecordView: View {
         }
 
         // Format expiresAt as ISO8601 string (yyyy-MM-dd format)
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        let expiresAtString = formatter.string(from: expiresAt)
+        let expiresAtString = DateFormatterUtil.toString(expiresAt)
 
         // Call the onSave callback
         onSave(quantityValue, unit, location, expiresAtString)

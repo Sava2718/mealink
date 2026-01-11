@@ -23,15 +23,7 @@ final class DailyPlanRepository {
 
     /// 今日(JST)の日付文字列を返す (YYYY-MM-DD)
     func todayDateString() -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo") ?? .current
-        let comps = calendar.dateComponents([.year, .month, .day], from: Date())
-        let date = calendar.date(from: comps) ?? Date()
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
+        return DateFormatterUtil.todayString()
     }
 
     func fetchTodayDinnerPlan() async throws -> DailyPlan? {
@@ -113,8 +105,7 @@ final class DailyPlanRepository {
 }
 
 private func decodeResponse<T: Decodable>(data: Data?) throws -> T? {
-    guard let data, !data.isEmpty else { return nil }
-    return try JSONDecoder().decode(T.self, from: data)
+    return try JSONDecoderUtil.decodeOptional(T.self, from: data)
 }
 
 #endif
