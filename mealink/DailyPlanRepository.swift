@@ -13,7 +13,7 @@ struct DailyPlan: Decodable {
 }
 
 #if canImport(Supabase)
-final class DailyPlanRepository {
+final class DailyPlanRepository: DailyPlanRepositoryProtocol {
     private let client: SupabaseClient
 
     init?(client: SupabaseClient? = SupabaseClients.shared.client) {

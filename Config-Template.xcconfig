@@ -1,0 +1,16 @@
+//
+// Config-Template.xcconfig
+// Mealink
+//
+// Supabase 設定テンプレート
+// 使用方法:
+//   1. このファイルを Config.xcconfig にコピー
+//   2. YOUR_SUPABASE_URL と YOUR_ANON_KEY を実際の値に置き換え
+//   3. Config.xcconfig は .gitignore に追加済み（コミットしないこと）
+//
+
+// Supabase URL (例: https://xxxxx.supabase.co)
+SUPABASE_URL = YOUR_SUPABASE_URL
+
+// Supabase Anon Key
+SUPABASE_ANON_KEY = YOUR_ANON_KEY
