@@ -180,12 +180,12 @@ final class SupabaseDataProvider: DataProvider {
         let query = """
 id,
 user_id,
-ingredient_id,
+ingredients_id,
 quantity,
 unit,
 expires_at,
 updated_at,
-ingredients:ingredient_id(
+ingredients:ingredients_id(
   name,
   category,
   unit
@@ -235,7 +235,7 @@ ingredients:ingredient_id(
 private struct InventoryRow: Decodable {
     let id: UUID?
     let user_id: UUID?
-    let ingredient_id: UUID?
+    let ingredients_id: UUID?
     let quantity: Double?
     let unit: String?
     let expires_at: String?
@@ -255,7 +255,7 @@ private struct InventoryRow: Decodable {
 
         return InventoryItem(
             id: id ?? UUID(),
-            name: ingredients?.name ?? "食材ID: \(ingredient_id?.uuidString.prefix(8) ?? "unknown")",
+            name: ingredients?.name ?? "食材ID: \(ingredients_id?.uuidString.prefix(8) ?? "unknown")",
             quantityLabel: qtyLabel,
             fill: fill,
             emoji: emojiFor(category: ingredients?.category ?? "その他"),
