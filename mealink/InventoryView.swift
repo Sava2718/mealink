@@ -129,21 +129,54 @@ struct InventoryView: View {
         filteredItems.filter { $0.alert }.count
     }
 
+    // private func load() async {
+    //     isLoading = true
+    //     errorMessage = nil
+    //     do {
+    //         print("📦 [InventoryView] Fetching aggregated inventory...")
+    //         aggregatedItems = try await dataProvider.fetchAggregatedInventory()
+    //         print("✅ [InventoryView] Successfully loaded \(aggregatedItems.count) aggregated items")
+    //         isLoading = false
+    //     } catch {
+    //         print("❌ [InventoryView] Failed to fetch inventory: \(error)")
+    //         print("❌ [InventoryView] Error details: \(error.localizedDescription)")
+    //         errorMessage = "在庫の取得に失敗しました。\n\(error.localizedDescription)"
+    //         isLoading = false
+    //     }
+    // }
+    @MainActor
     private func load() async {
         isLoading = true
         errorMessage = nil
+        defer { isLoading = false }
+
         do {
             print("📦 [InventoryView] Fetching aggregated inventory...")
-            aggregatedItems = try await dataProvider.fetchAggregatedInventory()
-            print("✅ [InventoryView] Successfully loaded \(aggregatedItems.count) aggregated items")
-            isLoading = false
+            let items = try await dataProvider.fetchAggregatedInventory()
+
+            // ここでキャンセルされてたら何もしない
+            guard !Task.isCancelled else { return }
+
+            aggregatedItems = items
+            print("✅ [InventoryView] Successfully loaded \(items.count) aggregated items")
         } catch {
-            print("❌ [InventoryView] Failed to fetch inventory: \(error)")
-            print("❌ [InventoryView] Error details: \(error.localizedDescription)")
+            if isCancellation(error) {
+                // refreshable / task / onChange の競合で起きる「正常なキャンセル」なので無視
+                print("⚪️ [InventoryView] Load cancelled (normal)")
+                return
+            }
+            print("❌ [InventoryView] Failed to fetch inventory:", error)
             errorMessage = "在庫の取得に失敗しました。\n\(error.localizedDescription)"
-            isLoading = false
         }
     }
+
+    private func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+    }
+
 }
 
 // MARK: - Location Filter

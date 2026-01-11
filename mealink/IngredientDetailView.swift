@@ -88,6 +88,11 @@ struct IngredientDetailView: View {
             EditInventoryRecordView(
                 record: record,
                 ingredient: ingredient,
+                onSave: { updatedQuantity, updatedUnit, updatedLocation, updatedExpiresAt in
+                    Task {
+                        await updateRecord(record, quantity: updatedQuantity, unit: updatedUnit, location: updatedLocation, expiresAt: updatedExpiresAt)
+                    }
+                },
                 onDelete: {
                     Task {
                         await deleteRecord(record)
@@ -97,6 +102,47 @@ struct IngredientDetailView: View {
         }
         .sheet(isPresented: $showingAddSheet) {
             AddInventoryRecordView(ingredient: ingredient)
+        }
+    }
+
+    private func updateRecord(_ record: InventoryItem, quantity: Double, unit: String, location: String, expiresAt: String?) async {
+        guard let repo = SupabaseInventoryRepository() else {
+            print("❌ Failed to create SupabaseInventoryRepository")
+            return
+        }
+
+        do {
+            print("✏️ Attempting to update record with id: \(record.id)")
+            try await repo.updateInventory(id: record.id, quantity: quantity, unit: unit, location: location, expiresAt: expiresAt)
+            print("✅ Successfully updated record in database")
+
+            // Update local state
+            await MainActor.run {
+                // Find and update the record in the local array
+                if let index = records.firstIndex(where: { $0.id == record.id }) {
+                    records[index] = InventoryItem(
+                        id: record.id,
+                        ingredientId: record.ingredientId,
+                        name: record.name,
+                        quantityLabel: "\(formatQuantity(quantity))\(unit)",
+                        fill: min(max(quantity / 5.0, 0), 1),
+                        emoji: record.emoji,
+                        category: record.category,
+                        alert: false,
+                        expiresAt: expiresAt,
+                        location: location
+                    )
+                }
+                editingRecord = nil
+            }
+        } catch {
+            print("❌ Failed to update inventory record: \(error)")
+            print("❌ Error details: \(error.localizedDescription)")
+
+            // Show error to user
+            await MainActor.run {
+                // TODO: Show error alert to user
+            }
         }
     }
 
@@ -264,6 +310,7 @@ struct InventoryRecordCard: View {
 struct EditInventoryRecordView: View {
     let record: InventoryItem
     let ingredient: AggregatedInventoryItem
+    let onSave: (Double, String, String, String?) -> Void
     let onDelete: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -324,10 +371,10 @@ struct EditInventoryRecordView: View {
 
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("保存") {
-                        // TODO: Save changes
-                        dismiss()
+                        saveChanges()
                     }
                     .fontWeight(.semibold)
+                    .disabled(quantity.isEmpty)
                 }
             }
             .onAppear {
@@ -358,6 +405,22 @@ struct EditInventoryRecordView: View {
         if label.contains("枚") { return "枚" }
         if label.contains("パック") { return "パック" }
         return ""
+    }
+
+    private func saveChanges() {
+        guard let quantityValue = Double(quantity), !unit.isEmpty else {
+            print("❌ Invalid quantity or unit")
+            return
+        }
+
+        // Format expiresAt as ISO8601 string (yyyy-MM-dd format)
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        let expiresAtString = formatter.string(from: expiresAt)
+
+        // Call the onSave callback
+        onSave(quantityValue, unit, location, expiresAtString)
+        dismiss()
     }
 }
 
