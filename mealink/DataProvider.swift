@@ -17,6 +17,7 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
     let photo_url: String?
     let shortage_items_count: Int
     let can_cook: Bool
+    let sort_order: Int?  // Optional because rpc_recipe_summary doesn't return it
 
     var id: UUID { recipe_id }
 
@@ -29,6 +30,7 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
         case photo_url
         case shortage_items_count
         case can_cook
+        case sort_order
     }
 }
 
@@ -67,7 +69,8 @@ final class MockDataProvider: DataProvider {
                 servings: 2,
                 photo_url: nil,
                 shortage_items_count: 1,
-                can_cook: false
+                can_cook: false,
+                sort_order: nil
             )
         ]
     }
@@ -145,7 +148,8 @@ final class MockDataProvider: DataProvider {
                 servings: 2,
                 photo_url: nil,
                 shortage_items_count: 1,
-                can_cook: false
+                can_cook: false,
+                sort_order: 0
             ),
             DBRecipeSummaryRow(
                 recipe_id: UUID(),
@@ -155,7 +159,8 @@ final class MockDataProvider: DataProvider {
                 servings: 2,
                 photo_url: nil,
                 shortage_items_count: 0,
-                can_cook: true
+                can_cook: true,
+                sort_order: 1
             ),
             DBRecipeSummaryRow(
                 recipe_id: UUID(),
@@ -165,7 +170,8 @@ final class MockDataProvider: DataProvider {
                 servings: 2,
                 photo_url: nil,
                 shortage_items_count: 0,
-                can_cook: true
+                can_cook: true,
+                sort_order: 2
             )
         ]
     }
@@ -312,23 +318,27 @@ ingredients:ingredients_id(
     func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow] {
         // Use DateFormatterUtil for consistent date formatting
         let todayString = DateFormatterUtil.todayString()
-
-        let response = try await client
-            .rpc(
-                "rpc_today_dinner_recipes",
-                params: ["p_plan_date": todayString]
-            )
-            .execute()
-
-        let raw = String(data: response.data ?? Data(), encoding: .utf8)
-        if let raw { print("[TodayDinnerRecipes] raw json:", raw) }
+        print("🔍 [TodayDinnerRecipes] Calling RPC with date:", todayString)
 
         do {
+            let response = try await client
+                .rpc(
+                    "rpc_today_dinner_recipes",
+                    params: ["p_plan_date": todayString]
+                )
+                .execute()
+
+            let raw = String(data: response.data ?? Data(), encoding: .utf8)
+            print("📦 [TodayDinnerRecipes] Raw response:", raw ?? "nil")
+
             let rows: [DBRecipeSummaryRow] = try decodeResponse(data: response.data)
-            print("[TodayDinnerRecipes] count:", rows.count)
+            print("✅ [TodayDinnerRecipes] Successfully decoded \(rows.count) recipes")
             return rows
         } catch {
-            if let raw { print("[TodayDinnerRecipes] decode error raw:", raw) }
+            print("❌ [TodayDinnerRecipes] Error:", error.localizedDescription)
+            if let error = error as? DecodingError {
+                print("❌ [TodayDinnerRecipes] Decoding error details:", error)
+            }
             throw error
         }
     }

@@ -32,9 +32,19 @@ struct DateFormatterUtil {
         return formatter
     }()
 
-    /// 今日の日付を yyyy-MM-dd 形式で取得
+    /// 今日の日付を yyyy-MM-dd 形式で取得（JST基準）
     static func todayString() -> String {
-        return yyyyMMdd.string(from: Date())
+        // JST の「今日」を正確に計算
+        let now = Date()
+        let jstComponents = japanCalendar.dateComponents([.year, .month, .day], from: now)
+
+        // 日付成分から Date を再構築（時刻を00:00:00にリセット）
+        guard let todayMidnight = japanCalendar.date(from: jstComponents) else {
+            // フォールバック: 通常のフォーマット
+            return yyyyMMdd.string(from: now)
+        }
+
+        return yyyyMMdd.string(from: todayMidnight)
     }
 
     /// Date を yyyy-MM-dd 形式の文字列に変換
