@@ -190,7 +190,7 @@ private struct HomeView: View {
                                 VStack(spacing: Spacing.sm) {
                                     ForEach(suggestions.prefix(3)) { recipe in
                                         SuggestionCard(recipe: recipe) {
-                                            // TODO: Add to today's menu
+                                            addRecipe(recipe)
                                         }
                                     }
                                 }
