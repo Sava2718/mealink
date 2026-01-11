@@ -4,6 +4,7 @@ protocol DataProvider {
     func fetchRecipeSummary() async throws -> [DBRecipeSummaryRow]
     func fetchRecipeRequirements(recipeId: UUID) async throws -> [DBRecipeRequirementRow]
     func fetchInventory() async throws -> [InventoryItem]
+    func fetchAggregatedInventory() async throws -> [AggregatedInventoryItem]
     func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow]
 }
 
@@ -86,12 +87,57 @@ final class MockDataProvider: DataProvider {
     }
 
     func fetchInventory() async throws -> [InventoryItem] {
-        [
-            InventoryItem(name: "キャベツ", quantityLabel: "半玉", fill: 0.6, emoji: "🥬", category: "野菜"),
-            InventoryItem(name: "トマト", quantityLabel: "3個", fill: 0.25, emoji: "🍅", category: "野菜", alert: true),
-            InventoryItem(name: "にんじん", quantityLabel: "1本", fill: 0.4, emoji: "🥕", category: "野菜"),
-            InventoryItem(name: "鶏むね肉", quantityLabel: "あと2日", fill: 0.75, emoji: "🍗", category: "肉・魚"),
+        let carrotId = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let tomatoId = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let cabbageId = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+        let chickenId = UUID(uuidString: "00000000-0000-0000-0000-000000000004")!
+
+        return [
+            InventoryItem(id: UUID(), ingredientId: carrotId, name: "にんじん", quantityLabel: "1本", fill: 0.4, emoji: "🥕", category: "野菜", alert: false, expiresAt: "2026-01-15", location: "冷蔵庫"),
+            InventoryItem(id: UUID(), ingredientId: carrotId, name: "にんじん", quantityLabel: "2本", fill: 0.8, emoji: "🥕", category: "野菜", alert: false, expiresAt: "2026-01-20", location: "野菜室"),
+            InventoryItem(id: UUID(), ingredientId: tomatoId, name: "トマト", quantityLabel: "2個", fill: 0.25, emoji: "🍅", category: "野菜", alert: true, expiresAt: "2026-01-12", location: "冷蔵庫"),
+            InventoryItem(id: UUID(), ingredientId: tomatoId, name: "トマト", quantityLabel: "1個", fill: 0.12, emoji: "🍅", category: "野菜", alert: false, expiresAt: "2026-01-18", location: "冷蔵庫"),
+            InventoryItem(id: UUID(), ingredientId: cabbageId, name: "キャベツ", quantityLabel: "半玉", fill: 0.6, emoji: "🥬", category: "野菜", alert: false, expiresAt: "2026-01-16", location: "野菜室"),
+            InventoryItem(id: UUID(), ingredientId: chickenId, name: "鶏むね肉", quantityLabel: "300g", fill: 0.75, emoji: "🍗", category: "肉・魚", alert: true, expiresAt: "2026-01-13", location: "冷蔵庫"),
         ]
+    }
+
+    func fetchAggregatedInventory() async throws -> [AggregatedInventoryItem] {
+        let items = try await fetchInventory()
+        return aggregateInventory(items: items)
+    }
+
+    private func aggregateInventory(items: [InventoryItem]) -> [AggregatedInventoryItem] {
+        let grouped = Dictionary(grouping: items, by: { $0.ingredientId })
+
+        return grouped.map { ingredientId, records in
+            let totalQuantity = Double(records.count) // Simplified for mock
+            let unit = extractUnit(from: records.first?.quantityLabel ?? "")
+            let earliestExpiry = records.compactMap { $0.expiresAt }.sorted().first
+            let alert = records.contains { $0.alert }
+
+            return AggregatedInventoryItem(
+                id: ingredientId,
+                name: records.first?.name ?? "",
+                totalQuantity: totalQuantity,
+                unit: unit,
+                emoji: records.first?.emoji ?? "🥫",
+                category: records.first?.category ?? "その他",
+                recordCount: records.count,
+                earliestExpiry: earliestExpiry,
+                alert: alert,
+                records: records
+            )
+        }.sorted { $0.name < $1.name }
+    }
+
+    private func extractUnit(from label: String) -> String {
+        // Simple unit extraction for mock (本, 個, g, etc.)
+        if label.contains("本") { return "本" }
+        if label.contains("個") { return "個" }
+        if label.contains("g") { return "g" }
+        if label.contains("玉") { return "玉" }
+        return ""
     }
 
     func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow] {
@@ -183,6 +229,7 @@ user_id,
 ingredients_id,
 quantity,
 unit,
+location,
 expires_at,
 updated_at,
 ingredients:ingredients_id(
@@ -191,12 +238,90 @@ ingredients:ingredients_id(
   unit
 )
 """
+        print("📦 [SupabaseDataProvider] Fetching inventory from database...")
         let response = try await client
             .from("inventory")
             .select(query)
             .execute()
+
+        let raw = String(data: response.data ?? Data(), encoding: .utf8)
+        if let raw { print("[Inventory] raw json:", raw) }
+
         let rows: [InventoryRow] = try decodeResponse(data: response.data)
+        print("✅ [SupabaseDataProvider] Fetched \(rows.count) inventory rows")
         return rows.map { $0.toDomain() }
+    }
+
+    func fetchAggregatedInventory() async throws -> [AggregatedInventoryItem] {
+        print("📊 [SupabaseDataProvider] Starting aggregation...")
+        let items = try await fetchInventory()
+        print("📊 [SupabaseDataProvider] Got \(items.count) items, now aggregating...")
+        let result = aggregateInventory(items: items)
+        print("✅ [SupabaseDataProvider] Aggregation complete: \(result.count) aggregated items")
+        return result
+    }
+
+    private func aggregateInventory(items: [InventoryItem]) -> [AggregatedInventoryItem] {
+        let grouped = Dictionary(grouping: items, by: { $0.ingredientId })
+
+        return grouped.map { ingredientId, records in
+            // Calculate total quantity (sum all quantities)
+            let totalQuantity = records.compactMap { record -> Double? in
+                // Parse quantity from quantityLabel (e.g., "2個" -> 2.0, "300g" -> 300.0)
+                let label = record.quantityLabel
+                let numericString = label.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
+                return Double(numericString)
+            }.reduce(0, +)
+
+            // Use unit from first record
+            let unit = extractUnit(from: records.first?.quantityLabel ?? "")
+
+            // Find earliest expiration date
+            let earliestExpiry = records.compactMap { $0.expiresAt }.sorted().first
+
+            // Check if any record has alert status
+            let alert = records.contains { $0.alert } || isExpiringSoon(expiresAt: earliestExpiry)
+
+            return AggregatedInventoryItem(
+                id: ingredientId,
+                name: records.first?.name ?? "",
+                totalQuantity: totalQuantity,
+                unit: unit,
+                emoji: records.first?.emoji ?? "🥫",
+                category: records.first?.category ?? "その他",
+                recordCount: records.count,
+                earliestExpiry: earliestExpiry,
+                alert: alert,
+                records: records
+            )
+        }.sorted { $0.name < $1.name }
+    }
+
+    private func extractUnit(from label: String) -> String {
+        // Extract unit from quantityLabel (e.g., "2個" -> "個", "300g" -> "g")
+        if label.contains("本") { return "本" }
+        if label.contains("個") { return "個" }
+        if label.contains("g") { return "g" }
+        if label.contains("kg") { return "kg" }
+        if label.contains("玉") { return "玉" }
+        if label.contains("ml") { return "ml" }
+        if label.contains("L") { return "L" }
+        if label.contains("枚") { return "枚" }
+        if label.contains("パック") { return "パック" }
+        return ""
+    }
+
+    private func isExpiringSoon(expiresAt: String?) -> Bool {
+        guard let expiresAt else { return false }
+
+        // Parse ISO8601 date string
+        let formatter = ISO8601DateFormatter()
+        guard let expiryDate = formatter.date(from: expiresAt) else { return false }
+
+        // Check if expiring within 3 days
+        let now = Date()
+        let threeDaysFromNow = Calendar.current.date(byAdding: .day, value: 3, to: now) ?? now
+        return expiryDate <= threeDaysFromNow
     }
 
     func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow] {
@@ -238,6 +363,7 @@ private struct InventoryRow: Decodable {
     let ingredients_id: UUID?
     let quantity: Double?
     let unit: String?
+    let location: String?
     let expires_at: String?
     let updated_at: String?
     let ingredients: IngredientRow?
@@ -255,6 +381,7 @@ private struct InventoryRow: Decodable {
 
         return InventoryItem(
             id: id ?? UUID(),
+            ingredientId: ingredients_id ?? UUID(),
             name: ingredients?.name ?? "食材ID: \(ingredients_id?.uuidString.prefix(8) ?? "unknown")",
             quantityLabel: qtyLabel,
             fill: fill,
@@ -262,7 +389,7 @@ private struct InventoryRow: Decodable {
             category: ingredients?.category ?? "その他",
             alert: false,
             expiresAt: expires_at,
-            location: nil
+            location: location
         )
     }
 }

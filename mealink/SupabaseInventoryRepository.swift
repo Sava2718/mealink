@@ -4,6 +4,8 @@ protocol InventoryRepository {
     func searchIngredients(keyword: String) async throws -> [IngredientSuggestion]
     func insertUserIngredient(name: String) async throws -> IngredientSuggestion
     func insertInventory(items: [InventoryInsertRequest]) async throws
+    func updateInventory(id: UUID, quantity: Double, unit: String, location: String, expiresAt: String?) async throws
+    func deleteInventory(id: UUID) async throws
 }
 
 struct IngredientSuggestion: Identifiable, Equatable {
@@ -112,6 +114,45 @@ func searchIngredients(keyword: String) async throws -> [IngredientSuggestion] {
         _ = try await client
             .from("inventory")
             .insert(payloads, returning: .minimal)
+            .execute()
+    }
+
+    func updateInventory(id: UUID, quantity: Double, unit: String, location: String, expiresAt: String?) async throws {
+        let uid = try requireSessionUserId()
+
+        struct UpdatePayload: Encodable {
+            let quantity: Double
+            let unit: String
+            let location: String
+            let expires_at: String?
+            let updated_at: String
+        }
+
+        let now = ISO8601DateFormatter().string(from: Date())
+        let payload = UpdatePayload(
+            quantity: quantity,
+            unit: unit,
+            location: location,
+            expires_at: expiresAt,
+            updated_at: now
+        )
+
+        _ = try await client
+            .from("inventory")
+            .update(payload)
+            .eq("id", value: id.uuidString)
+            .eq("user_id", value: uid.uuidString)
+            .execute()
+    }
+
+    func deleteInventory(id: UUID) async throws {
+        let uid = try requireSessionUserId()
+
+        _ = try await client
+            .from("inventory")
+            .delete()
+            .eq("id", value: id.uuidString)
+            .eq("user_id", value: uid.uuidString)
             .execute()
     }
 

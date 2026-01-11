@@ -10,143 +10,136 @@ import SwiftUI
 struct InventoryView: View {
     let dataProvider: any DataProvider
 
-    @State private var items: [InventoryItem] = []
+    @State private var aggregatedItems: [AggregatedInventoryItem] = []
     @State private var activeLocation: LocationFilter = .all
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var selectedIngredient: AggregatedInventoryItem?
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottomTrailing) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Spacing.lg) {
-                        // Title
-                        Text("冷蔵庫の中身")
-                            .font(Typography.pageTitle)
-                            .foregroundStyle(Color.textColor)
-                            .padding(.top, Spacing.xl)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.lg) {
+                    // Title
+                    Text("冷蔵庫の中身")
+                        .font(Typography.pageTitle)
+                        .foregroundStyle(Color.textColor)
+                        .padding(.top, Spacing.xl)
 
-                        // Location filter tabs
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: Spacing.sm) {
-                                ForEach(LocationFilter.allCases, id: \.self) { location in
-                                    Button {
-                                        activeLocation = location
-                                    } label: {
-                                        HStack(spacing: 6) {
-                                            Text(location.emoji)
-                                            Text(location.label)
-                                        }
-                                        .font(Typography.smallMedium)
-                                        .padding(.horizontal, Spacing.lg)
-                                        .padding(.vertical, 10)
-                                        .background(activeLocation == location ? Color.primary : Color.card)
-                                        .foregroundStyle(activeLocation == location ? Color.white : Color.textLight)
-                                        .clipShape(Capsule())
+                    // Location filter tabs
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Spacing.sm) {
+                            ForEach(LocationFilter.allCases, id: \.self) { location in
+                                Button {
+                                    activeLocation = location
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(location.emoji)
+                                        Text(location.label)
                                     }
-                                }
-                            }
-                        }
-
-                        // Inventory summary card
-                        if isLoading {
-                            ProgressView()
-                                .frame(maxWidth: .infinity, alignment: .center)
-                        } else if let message = errorMessage {
-                            Text(message)
-                                .foregroundColor(.danger)
-                                .font(Typography.bodyMedium)
-                        } else if filteredItems.isEmpty {
-                            Text("在庫がありません")
-                                .font(Typography.body)
-                                .foregroundStyle(Color.textLight)
-                                .frame(maxWidth: .infinity, alignment: .center)
-                                .padding(.vertical, Spacing.xxxl)
-                        } else {
-                            InventorySummaryCard(
-                                totalCount: filteredItems.count,
-                                expiringCount: expiringItemsCount
-                            )
-
-                            // Inventory list
-                            VStack(spacing: 10) {
-                                ForEach(filteredItems) { item in
-                                    InventoryCardView(item: item)
+                                    .font(Typography.smallMedium)
+                                    .padding(.horizontal, Spacing.lg)
+                                    .padding(.vertical, 10)
+                                    .background(activeLocation == location ? Color.primary : Color.card)
+                                    .foregroundStyle(activeLocation == location ? Color.white : Color.textLight)
+                                    .clipShape(Capsule())
                                 }
                             }
                         }
                     }
-                    .padding(.horizontal, Spacing.lg)
-                    .padding(.bottom, 120) // Space for tab bar + FAB
-                }
-                .background(Color.bg)
 
-                // FAB (Floating Action Button)
-                Button {
-                    Task { await load() }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 56, height: 56)
-                        .background(Color.primary)
-                        .clipShape(Circle())
-                        .shadow(
-                            color: ShadowStyle.fab.color,
-                            radius: ShadowStyle.fab.radius,
-                            x: ShadowStyle.fab.x,
-                            y: ShadowStyle.fab.y
+                    // Inventory summary card
+                    if isLoading {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    } else if let message = errorMessage {
+                        Text(message)
+                            .foregroundColor(.danger)
+                            .font(Typography.bodyMedium)
+                    } else if filteredItems.isEmpty {
+                        Text("在庫がありません")
+                            .font(Typography.body)
+                            .foregroundStyle(Color.textLight)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, Spacing.xxxl)
+                    } else {
+                        InventorySummaryCard(
+                            totalCount: filteredItems.count,
+                            expiringCount: expiringItemsCount
                         )
+
+                        // Inventory list (aggregated)
+                        VStack(spacing: 10) {
+                            ForEach(filteredItems) { aggregatedItem in
+                                Button {
+                                    selectedIngredient = aggregatedItem
+                                } label: {
+                                    AggregatedInventoryCardView(item: aggregatedItem)
+                                }
+                            }
+                        }
+                    }
                 }
-                .padding(.trailing, Spacing.xl)
-                .padding(.bottom, 100) // Above tab bar
+                .padding(.horizontal, Spacing.lg)
+                .padding(.bottom, 80) // Space for tab bar
+            }
+            .background(Color.bg)
+            .refreshable {
+                await load()
             }
             .task { await load() }
+            .sheet(item: $selectedIngredient) { ingredient in
+                IngredientDetailView(ingredient: ingredient, dataProvider: dataProvider)
+            }
+            .onChange(of: selectedIngredient) { oldValue, newValue in
+                // When sheet is dismissed (newValue becomes nil), refresh the list
+                if oldValue != nil && newValue == nil {
+                    Task {
+                        await load()
+                    }
+                }
+            }
         }
     }
 
-    private var filteredItems: [InventoryItem] {
+    private var filteredItems: [AggregatedInventoryItem] {
         if activeLocation == .all {
-            return items
+            return aggregatedItems
         } else {
-            return items.filter { item in
-                let location = item.location ?? ""
-                switch activeLocation {
-                case .fridge:
-                    return location == "冷蔵"
-                case .freezer:
-                    return location == "冷凍"
-                case .pantry:
-                    return location == "常温"
-                case .all:
-                    return true
+            return aggregatedItems.filter { aggregatedItem in
+                // Filter based on any record matching the location
+                aggregatedItem.records.contains { record in
+                    let location = record.location ?? ""
+                    switch activeLocation {
+                    case .fridge:
+                        return location == "冷蔵"
+                    case .freezer:
+                        return location == "冷凍"
+                    case .pantry:
+                        return location == "常温"
+                    case .all:
+                        return true
+                    }
                 }
             }
         }
     }
 
     private var expiringItemsCount: Int {
-        filteredItems.filter { item in
-            guard let expires = item.expiresAt, !expires.isEmpty else { return false }
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyy-MM-dd"
-            guard let expiryDate = formatter.date(from: expires) else { return false }
-            let calendar = Calendar.current
-            let components = calendar.dateComponents([.day], from: Date(), to: expiryDate)
-            if let days = components.day {
-                return days <= 3
-            }
-            return false
-        }.count
+        filteredItems.filter { $0.alert }.count
     }
 
     private func load() async {
         isLoading = true
         errorMessage = nil
         do {
-            items = try await dataProvider.fetchInventory()
+            print("📦 [InventoryView] Fetching aggregated inventory...")
+            aggregatedItems = try await dataProvider.fetchAggregatedInventory()
+            print("✅ [InventoryView] Successfully loaded \(aggregatedItems.count) aggregated items")
             isLoading = false
         } catch {
+            print("❌ [InventoryView] Failed to fetch inventory: \(error)")
+            print("❌ [InventoryView] Error details: \(error.localizedDescription)")
             errorMessage = "在庫の取得に失敗しました。\n\(error.localizedDescription)"
             isLoading = false
         }
@@ -216,5 +209,103 @@ struct InventorySummaryCard: View {
             x: ShadowStyle.elevated.x,
             y: ShadowStyle.elevated.y
         )
+    }
+}
+
+// MARK: - Aggregated Inventory Card View
+
+struct AggregatedInventoryCardView: View {
+    let item: AggregatedInventoryItem
+
+    var body: some View {
+        HStack(spacing: Spacing.md) {
+            // Emoji icon
+            Text(item.emoji)
+                .font(.system(size: 40))
+                .frame(width: 60, height: 60)
+                .background(Color.bg)
+                .cornerRadius(CornerRadius.md)
+
+            // Item details
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: Spacing.xs) {
+                    Text(item.name)
+                        .font(Typography.bodyMedium)
+                        .foregroundStyle(Color.textColor)
+
+                    if item.recordCount > 1 {
+                        Text("\(item.recordCount)箇所")
+                            .font(Typography.caption)
+                            .foregroundStyle(Color.textLight)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Color.bg)
+                            .cornerRadius(CornerRadius.sm)
+                    }
+
+                    if item.alert {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(Color.warning)
+                            .font(.system(size: 14))
+                    }
+                }
+
+                Text("\(formatQuantity(item.totalQuantity))\(item.unit)")
+                    .font(Typography.body)
+                    .foregroundStyle(Color.textLight)
+
+                if let expiry = item.earliestExpiry {
+                    Text("期限: \(formatExpiryDate(expiry))")
+                        .font(Typography.caption)
+                        .foregroundStyle(item.alert ? Color.warning : Color.textLight)
+                }
+            }
+
+            Spacer()
+
+            // Chevron
+            Image(systemName: "chevron.right")
+                .foregroundStyle(Color.textLight)
+                .font(.system(size: 14))
+        }
+        .padding(Spacing.md)
+        .background(Color.card)
+        .cornerRadius(CornerRadius.lg)
+        .shadow(
+            color: ShadowStyle.standard.color,
+            radius: ShadowStyle.standard.radius,
+            x: ShadowStyle.standard.x,
+            y: ShadowStyle.standard.y
+        )
+    }
+
+    private func formatQuantity(_ quantity: Double) -> String {
+        if quantity.truncatingRemainder(dividingBy: 1) == 0 {
+            return String(Int(quantity))
+        } else {
+            return String(format: "%.1f", quantity)
+        }
+    }
+
+    private func formatExpiryDate(_ dateString: String) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let date = formatter.date(from: dateString) else { return dateString }
+
+        let calendar = Calendar.current
+        let components = calendar.dateComponents([.day], from: Date(), to: date)
+
+        if let days = components.day {
+            if days == 0 {
+                return "今日"
+            } else if days == 1 {
+                return "明日"
+            } else if days < 0 {
+                return "期限切れ"
+            } else {
+                return "あと\(days)日"
+            }
+        }
+        return dateString
     }
 }

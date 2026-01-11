@@ -45,8 +45,9 @@ struct RecipeIngredient: Identifiable {
     }
 }
 
-struct InventoryItem: Identifiable {
+struct InventoryItem: Identifiable, Equatable {
     let id: UUID
+    let ingredientId: UUID
     let name: String
     let quantityLabel: String
     let fill: Double
@@ -58,6 +59,7 @@ struct InventoryItem: Identifiable {
 
     init(
         id: UUID = UUID(),
+        ingredientId: UUID = UUID(),
         name: String,
         quantityLabel: String,
         fill: Double,
@@ -68,6 +70,7 @@ struct InventoryItem: Identifiable {
         location: String? = nil
     ) {
         self.id = id
+        self.ingredientId = ingredientId
         self.name = name
         self.quantityLabel = quantityLabel
         self.fill = fill
@@ -77,6 +80,20 @@ struct InventoryItem: Identifiable {
         self.expiresAt = expiresAt
         self.location = location
     }
+}
+
+/// Aggregated view of inventory grouped by ingredient
+struct AggregatedInventoryItem: Identifiable, Equatable {
+    let id: UUID                    // ingredients_id
+    let name: String
+    let totalQuantity: Double
+    let unit: String
+    let emoji: String
+    let category: String
+    let recordCount: Int            // Number of individual records
+    let earliestExpiry: String?     // Soonest expiration date
+    let alert: Bool                 // True if expiring soon
+    let records: [InventoryItem]    // Individual records for detail view
 }
 
 struct MealLog: Identifiable {
