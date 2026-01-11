@@ -101,7 +101,7 @@ func searchIngredients(keyword: String) async throws -> [IngredientSuggestion] {
         let payloads = items.map {
             InventoryInsertRow(
                 id: $0.inventoryId,
-                ingredient_id: $0.ingredientId,
+                ingredients_id: $0.ingredientId,
                 quantity: $0.quantity,
                 unit: $0.unit,
                 expires_at: $0.expiresAt,
@@ -153,7 +153,7 @@ private struct UserIngredientInsert: Encodable {
 
 private struct InventoryInsertRow: Encodable {
     let id: UUID
-    let ingredient_id: UUID
+    let ingredients_id: UUID
     let quantity: Double
     let unit: String
     let expires_at: String?
