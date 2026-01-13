@@ -1,83 +1,130 @@
+//
+//  RecipeDetailViewModel.swift
+//  mealink
+//
+//  ViewModel for recipe detail screen
+//
+
 import Foundation
-import Combine
 import SwiftUI
+import Combine
 
-/// RecipeDetailView の状態管理とビジネスロジックを担当する ViewModel
 @MainActor
-class RecipeDetailViewModel: ObservableObject {
-
+final class RecipeDetailViewModel: ObservableObject {
     // MARK: - Published Properties
 
-    @Published var recipe: DBRecipeSummaryRow?
-    @Published var requirements: [DBRecipeRequirementRow] = []
+    @Published var recipe: RecipeDetail?
     @Published var isLoading = false
     @Published var errorMessage: String?
+    @Published var showSuccessToast = false
+    @Published var showFeatureComingSoon = false
 
     // MARK: - Dependencies
 
     private let dataProvider: DataProvider
-    private let recipeId: UUID
+    private var dailyPlanRepo: DailyPlanRepository?
 
     // MARK: - Initialization
 
-    init(
-        recipeId: UUID,
-        dataProvider: DataProvider
-    ) {
-        self.recipeId = recipeId
+    init(dataProvider: DataProvider) {
         self.dataProvider = dataProvider
+        #if canImport(Supabase)
+        self.dailyPlanRepo = DailyPlanRepository()
+        #endif
     }
 
-    convenience init(recipeId: UUID) {
+    convenience init() {
         guard let client = SupabaseClients.shared.client else {
             fatalError("Supabase client not initialized")
         }
-        self.init(recipeId: recipeId, dataProvider: SupabaseDataProvider(client: client))
+        self.init(dataProvider: SupabaseDataProvider(client: client))
     }
 
     // MARK: - Public Methods
 
-    /// レシピ詳細を読み込み
-    func loadRecipeDetail() async {
+    /// Load recipe detail with ingredients and stock status
+    func loadRecipeDetail(recipeId: UUID) async {
+        print("🔍 [RecipeDetailViewModel] Loading recipe detail: \(recipeId)")
         isLoading = true
         errorMessage = nil
 
         do {
-            Logger.info(module: "RecipeDetailViewModel", "Fetching recipe detail for ID: \(recipeId)")
-
-            // レシピの基本情報を取得
+            // Fetch recipe summary to get basic info
             let allRecipes = try await dataProvider.fetchRecipeSummary()
-            recipe = allRecipes.first { $0.recipe_id == recipeId }
+            guard let summaryRow = allRecipes.first(where: { $0.recipe_id == recipeId }) else {
+                throw RecipeDetailError.recipeNotFound
+            }
 
-            // 必要な食材を取得
-            requirements = try await dataProvider.fetchRecipeRequirements(recipeId: recipeId)
+            // Fetch ingredient requirements
+            let requirementsRows = try await dataProvider.fetchRecipeRequirements(recipeId: recipeId)
 
-            Logger.success(module: "RecipeDetailViewModel", "Loaded recipe with \(requirements.count) ingredients")
+            // Map to RecipeDetail model
+            let ingredients = requirementsRows.map { row in
+                RecipeIngredientDetail(
+                    name: row.ingredientName,
+                    requiredAmount: row.requiredAmount != nil ? Double(row.requiredAmount!) : nil,
+                    requiredUnit: row.requiredUnit,
+                    inStockAmount: row.inStockAmount,
+                    shortageAmount: row.shortageAmount
+                )
+            }
+
+            recipe = RecipeDetail(
+                id: summaryRow.recipe_id,
+                name: summaryRow.recipe_name,
+                cuisine: summaryRow.cuisine,
+                cookTime: summaryRow.cook_time,
+                servings: summaryRow.servings,
+                photoUrl: summaryRow.photo_url,
+                canCook: summaryRow.can_cook,
+                shortageCount: summaryRow.shortage_items_count,
+                ingredients: ingredients
+            )
+
+            print("✅ [RecipeDetailViewModel] Loaded recipe: \(summaryRow.recipe_name) with \(ingredients.count) ingredients")
             isLoading = false
         } catch {
-            Logger.error(module: "RecipeDetailViewModel", "Failed to load recipe detail: \(error.localizedDescription)")
-            errorMessage = "レシピの取得に失敗しました"
+            print("❌ [RecipeDetailViewModel] Error loading recipe: \(error.localizedDescription)")
+            errorMessage = "レシピの読み込みに失敗しました。\n\(error.localizedDescription)"
             isLoading = false
         }
     }
 
-    /// 在庫状況の色を取得
-    func statusColor(for requirement: DBRecipeRequirementRow) -> Color {
-        // shortageAmount が nil または 0 以下なら在庫あり
-        if let shortage = requirement.shortageAmount, shortage > 0 {
-            return .red // 不足あり
-        } else {
-            return .green // 在庫あり
+    /// Add recipe to today's dinner plan
+    func addToTodayDinner() async {
+        guard let recipe = recipe else { return }
+        print("📅 [RecipeDetailViewModel] Adding recipe to today's dinner: \(recipe.name)")
+
+        do {
+            try await dailyPlanRepo?.addRecipeToDinnerPlan(recipeId: recipe.id)
+            print("✅ [RecipeDetailViewModel] Successfully added to today's dinner")
+
+            // Show success toast
+            showSuccessToast = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                self?.showSuccessToast = false
+            }
+        } catch {
+            print("❌ [RecipeDetailViewModel] Error adding to dinner: \(error.localizedDescription)")
+            errorMessage = "献立への追加に失敗しました。\n\(error.localizedDescription)"
         }
     }
 
-    /// 在庫状況のアイコンを取得
-    func statusIcon(for requirement: DBRecipeRequirementRow) -> String {
-        // shortageAmount が nil または 0 以下なら在庫あり
-        if let shortage = requirement.shortageAmount, shortage > 0 {
-            return "xmark.circle.fill" // 不足あり
-        } else {
-            return "checkmark.circle.fill" // 在庫あり
+    /// Show coming soon alert
+    func showComingSoonAlert() {
+        showFeatureComingSoon = true
+    }
+}
+
+// MARK: - Errors
+
+enum RecipeDetailError: LocalizedError {
+    case recipeNotFound
+
+    var errorDescription: String? {
+        switch self {
+        case .recipeNotFound:
+            return "レシピが見つかりませんでした"
         }
     }
 }

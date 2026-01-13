@@ -63,7 +63,6 @@ private struct HomeView: View {
     @State private var errorMessage: String?
     @State private var isAddingRecipe = false
     @State private var replacingIndex: Int?
-    @State private var selectedRecipe: DBRecipeSummaryRow?
 
     var body: some View {
         NavigationStack {
@@ -102,9 +101,7 @@ private struct HomeView: View {
                                 ForEach(plannedRecipes.indices, id: \.self) { index in
                                     let recipe = plannedRecipes[index]
                                     VStack(spacing: Spacing.sm) {
-                                        Button {
-                                            selectedRecipe = recipe
-                                        } label: {
+                                        NavigationLink(value: recipe.recipe_id) {
                                             MainMenuCard(recipe: recipe)
                                         }
                                         .buttonStyle(.plain)
@@ -223,8 +220,8 @@ private struct HomeView: View {
                     isAddingRecipe = false
                 }
             }
-            .sheet(item: $selectedRecipe) { recipe in
-                RecipeDetailView(recipeId: recipe.recipe_id)
+            .navigationDestination(for: UUID.self) { recipeId in
+                RecipeDetailView(recipeId: recipeId)
             }
         }
     }
