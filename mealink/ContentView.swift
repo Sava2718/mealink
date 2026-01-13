@@ -250,16 +250,20 @@ private struct HomeView: View {
 
     private func addRecipe(_ recipe: DBRecipeSummaryRow) {
         print("🔍 [HomeView] Adding recipe: \(recipe.recipe_name)")
+        let targetIndex = replacingIndex
+        print("🔍 [HomeView] replacingIndex: \(String(describing: targetIndex))")
 
         Task {
             guard let repo = planRepo else { return }
             do {
-                if let index = replacingIndex, index < plannedRecipes.count {
+                if let index = targetIndex, index < plannedRecipes.count {
                     // Replace existing recipe
+                    print("🔄 [HomeView] Replacing recipe at index \(index)")
                     let oldRecipeId = plannedRecipes[index].recipe_id
                     try await repo.replaceRecipeInDinnerPlan(oldRecipeId: oldRecipeId, newRecipeId: recipe.recipe_id)
                 } else if !plannedRecipes.contains(where: { $0.recipe_id == recipe.recipe_id }) {
                     // Add new recipe
+                    print("➕ [HomeView] Adding new recipe")
                     try await repo.addRecipeToDinnerPlan(recipeId: recipe.recipe_id)
                 }
 
