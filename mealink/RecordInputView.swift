@@ -10,6 +10,9 @@ import SwiftUI
 struct RecordInputView: View {
     @State private var goToManual = false
     @State private var selectedQuickItem: QuickIngredient?
+    @State private var inventoryRepo: InventoryRepository?
+    @State private var showSuccessToast = false
+    @State private var errorMessage: String?
 
     var body: some View {
         ScrollView {
@@ -86,7 +89,15 @@ struct RecordInputView: View {
                 if selectedQuickItem != nil {
                     ManualInputFormCard(
                         quickItem: selectedQuickItem,
-                        onDismiss: { selectedQuickItem = nil }
+                        inventoryRepo: inventoryRepo,
+                        onDismiss: { selectedQuickItem = nil },
+                        onSuccess: {
+                            showSuccessToast = true
+                            selectedQuickItem = nil
+                        },
+                        onError: { error in
+                            errorMessage = error
+                        }
                     )
                 }
             }
@@ -96,6 +107,41 @@ struct RecordInputView: View {
         .background(Color.bg)
         .navigationDestination(isPresented: $goToManual) {
             ManualInputView()
+        }
+        .onAppear {
+            #if canImport(Supabase)
+            inventoryRepo = SupabaseInventoryRepository()
+            #else
+            inventoryRepo = MockInventoryRepository()
+            #endif
+        }
+        .overlay(alignment: .top) {
+            if showSuccessToast {
+                Text("在庫に追加しました")
+                    .font(Typography.bodyMedium)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, Spacing.xl)
+                    .padding(.vertical, Spacing.lg)
+                    .background(Color.primary)
+                    .cornerRadius(CornerRadius.lg)
+                    .shadow(radius: 8)
+                    .padding(.top, 50)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                            withAnimation {
+                                showSuccessToast = false
+                            }
+                        }
+                    }
+            }
+        }
+        .alert("エラー", isPresented: .constant(errorMessage != nil)) {
+            Button("OK") { errorMessage = nil }
+        } message: {
+            if let error = errorMessage {
+                Text(error)
+            }
         }
     }
 
@@ -127,13 +173,17 @@ struct QuickIngredient: Identifiable {
 
 struct ManualInputFormCard: View {
     let quickItem: QuickIngredient?
+    let inventoryRepo: InventoryRepository?
     let onDismiss: () -> Void
+    let onSuccess: () -> Void
+    let onError: (String) -> Void
 
     @State private var ingredientName: String = ""
     @State private var quantity: String = ""
     @State private var unit: String = "個"
     @State private var location: String = "冷蔵"
     @State private var expiry: String = ""
+    @State private var isSubmitting: Bool = false
 
     private let units = ["個", "g", "ml", "本", "枚", "パック"]
     private let locations = [
@@ -273,23 +323,29 @@ struct ManualInputFormCard: View {
 
             // Submit button
             Button {
-                // TODO: Submit ingredient
-                onDismiss()
+                submitIngredient()
             } label: {
-                Text("追加する")
-                    .font(Typography.sectionTitle)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Spacing.lg)
-                    .background(Color.primary)
-                    .cornerRadius(CornerRadius.lg)
-                    .shadow(
-                        color: Color.primary.opacity(0.3),
-                        radius: 8,
-                        x: 0,
-                        y: 4
-                    )
+                HStack {
+                    if isSubmitting {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                    }
+                    Text(isSubmitting ? "追加中..." : "追加する")
+                        .font(Typography.sectionTitle)
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Spacing.lg)
+                .background(isSubmitting ? Color.primary.opacity(0.7) : Color.primary)
+                .cornerRadius(CornerRadius.lg)
+                .shadow(
+                    color: Color.primary.opacity(0.3),
+                    radius: 8,
+                    x: 0,
+                    y: 4
+                )
             }
+            .disabled(isSubmitting || ingredientName.isEmpty || quantity.isEmpty)
         }
         .padding(Spacing.xl)
         .background(Color.card)
@@ -306,5 +362,84 @@ struct ManualInputFormCard: View {
                 unit = item.unit
             }
         }
+    }
+
+    // MARK: - Methods
+
+    private func submitIngredient() {
+        print("🔍 [ManualInputFormCard] Submitting ingredient: \(ingredientName)")
+
+        guard let repo = inventoryRepo else {
+            onError("リポジトリが初期化されていません")
+            return
+        }
+
+        guard !ingredientName.isEmpty else {
+            onError("食材名を入力してください")
+            return
+        }
+
+        guard let qty = Double(quantity), qty > 0 else {
+            onError("有効な数量を入力してください")
+            return
+        }
+
+        // Validate expiry date format if provided
+        let expiryDate: String? = expiry.isEmpty ? nil : expiry
+        if let exp = expiryDate, !isValidDateFormat(exp) {
+            onError("賞味期限は YYYY-MM-DD 形式で入力してください")
+            return
+        }
+
+        isSubmitting = true
+
+        Task {
+            do {
+                // First, search or create ingredient
+                print("🔍 [ManualInputFormCard] Searching for ingredient: \(ingredientName)")
+                var suggestions = try await repo.searchIngredients(keyword: ingredientName)
+
+                let ingredient: IngredientSuggestion
+                if let existing = suggestions.first(where: { $0.name == ingredientName }) {
+                    print("✅ [ManualInputFormCard] Found existing ingredient: \(existing.id)")
+                    ingredient = existing
+                } else {
+                    print("➕ [ManualInputFormCard] Creating new ingredient: \(ingredientName)")
+                    ingredient = try await repo.insertUserIngredient(name: ingredientName)
+                }
+
+                // Then, insert inventory
+                print("📦 [ManualInputFormCard] Inserting inventory: \(ingredient.name) x \(qty) \(unit)")
+                let request = InventoryInsertRequest(
+                    ingredientId: ingredient.id,
+                    quantity: qty,
+                    unit: unit,
+                    location: location,
+                    expiresAt: expiryDate
+                )
+
+                try await repo.insertInventory(items: [request])
+
+                print("✅ [ManualInputFormCard] Successfully added to inventory")
+
+                await MainActor.run {
+                    isSubmitting = false
+                    onSuccess()
+                }
+            } catch {
+                print("❌ [ManualInputFormCard] Error: \(error.localizedDescription)")
+                await MainActor.run {
+                    isSubmitting = false
+                    onError("在庫の追加に失敗しました。\n\(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    private func isValidDateFormat(_ dateString: String) -> Bool {
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateFormat = "yyyy-MM-dd"
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        return dateFormatter.date(from: dateString) != nil
     }
 }
