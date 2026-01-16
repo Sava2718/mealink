@@ -56,6 +56,24 @@
 - `sort_order` INT (0-indexed)
 - `created_at` TIMESTAMP
 
+### meal_records (Meal Recording)
+- `id` UUID (Primary Key)
+- `user_id` UUID (Foreign Key to auth.users)
+- `record_date` DATE ✓ (Date when meal was actually consumed)
+- `meal_slot` TEXT ('breakfast', 'lunch', 'dinner', 'snack')
+- `daily_plan_id` UUID (Foreign Key to daily_plans.id) - Optional link to original plan
+- `notes` TEXT (nullable)
+- `created_at` TIMESTAMPTZ ✓
+- `updated_at` TIMESTAMPTZ ✓
+- **UNIQUE CONSTRAINT**: (user_id, record_date, meal_slot)
+
+### meal_record_recipes (Junction Table)
+- `id` UUID (Primary Key)
+- `meal_record_id` UUID (Foreign Key to meal_records.id)
+- `recipe_id` UUID (Foreign Key to recipes.id)
+- `sort_order` INT (0-indexed)
+- `created_at` TIMESTAMPTZ ✓
+
 ## Important Notes
 
 1. **Plural Column Names**:
@@ -330,3 +348,76 @@ BEGIN
   FROM recipe_details rd
   ORDER BY rd.sort_order;
 END;
+
+
+## Meal Recording RPCs
+
+8. rpc_record_meal
+Records a completed meal by copying recipes from daily plan to meal_records.
+
+```sql
+CREATE OR REPLACE FUNCTION public.rpc_record_meal(
+    p_plan_date DATE,
+    p_meal_slot TEXT DEFAULT 'dinner'
+)
+RETURNS UUID
+```
+
+Parameters:
+- `p_plan_date`: Date in YYYY-MM-DD format
+- `p_meal_slot`: Meal slot (breakfast, lunch, dinner, snack)
+
+Returns: UUID of the created meal record
+
+9. rpc_get_meal_calendar
+Fetches meal records with recipe details for calendar display.
+
+```sql
+CREATE OR REPLACE FUNCTION public.rpc_get_meal_calendar(
+    p_start_date DATE,
+    p_end_date DATE,
+    p_meal_slot TEXT DEFAULT 'dinner'
+)
+RETURNS TABLE(
+    record_id UUID,
+    record_date DATE,
+    meal_slot TEXT,
+    recipe_count INT,
+    first_recipe_id UUID,
+    first_recipe_name TEXT,
+    first_recipe_photo_url TEXT,
+    recipe_ids UUID[],
+    recipe_names TEXT[]
+)
+```
+
+Parameters:
+- `p_start_date`: Start date for calendar range
+- `p_end_date`: End date for calendar range
+- `p_meal_slot`: Meal slot to filter by
+
+10. rpc_get_meal_record_detail
+Gets detailed meal record with all recipes for detail view.
+
+```sql
+CREATE OR REPLACE FUNCTION public.rpc_get_meal_record_detail(
+    p_record_date DATE,
+    p_meal_slot TEXT DEFAULT 'dinner'
+)
+RETURNS TABLE(
+    record_id UUID,
+    record_date DATE,
+    meal_slot TEXT,
+    notes TEXT,
+    recipe_id UUID,
+    recipe_name TEXT,
+    recipe_photo_url TEXT,
+    cook_time INT,
+    servings INT,
+    sort_order INT
+)
+```
+
+Parameters:
+- `p_record_date`: Date to fetch record for
+- `p_meal_slot`: Meal slot to fetch

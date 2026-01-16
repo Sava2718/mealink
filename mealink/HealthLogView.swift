@@ -22,6 +22,8 @@ struct HealthLogView: View {
         .init(time: "夜", menu: "未入力", icon: "moon.stars.fill"),
     ]
 
+    @State private var showCalendar = false
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
@@ -91,12 +93,64 @@ struct HealthLogView: View {
                     x: ShadowStyle.elevated.x,
                     y: ShadowStyle.elevated.y
                 )
+
+                // Calendar card
+                VStack(alignment: .leading, spacing: Spacing.lg) {
+                    HStack {
+                        Text("食事カレンダー")
+                            .font(Typography.sectionTitle)
+                            .foregroundStyle(Color.textColor)
+
+                        Spacer()
+
+                        Button {
+                            showCalendar = true
+                        } label: {
+                            HStack(spacing: 2) {
+                                Text("開く")
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12))
+                            }
+                            .font(Typography.small)
+                            .foregroundStyle(Color.primary)
+                        }
+                    }
+
+                    HStack(spacing: Spacing.md) {
+                        Image(systemName: "calendar")
+                            .font(.system(size: 32))
+                            .foregroundStyle(Color.accent)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("記録した食事を確認")
+                                .font(Typography.bodyMedium)
+                                .foregroundStyle(Color.textColor)
+                            Text("月別のカレンダーで表示")
+                                .font(Typography.small)
+                                .foregroundStyle(Color.textLight)
+                        }
+
+                        Spacer()
+                    }
+                }
+                .padding(Spacing.xl)
+                .background(Color.card)
+                .cornerRadius(CornerRadius.xxxl)
+                .shadow(
+                    color: ShadowStyle.elevated.color,
+                    radius: ShadowStyle.elevated.radius,
+                    x: ShadowStyle.elevated.x,
+                    y: ShadowStyle.elevated.y
+                )
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.xl)
             .padding(.bottom, 100) // Space for tab bar
         }
         .background(Color(hex: "#F0F7F7"))
+        .sheet(isPresented: $showCalendar) {
+            CalendarView()
+        }
     }
 }
 

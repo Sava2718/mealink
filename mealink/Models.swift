@@ -162,3 +162,83 @@ enum IngredientStatus {
     case seasoning  // 調 gray - seasoning/condiment
     case unknown    // default state
 }
+
+// MARK: - Meal Record Models
+
+/// Meal record entry for a specific date and meal slot
+struct MealRecord: Identifiable, Decodable, Hashable {
+    let id: UUID
+    let userId: UUID
+    let recordDate: String  // "YYYY-MM-DD" format
+    let mealSlot: String
+    let dailyPlanId: UUID?
+    let notes: String?
+    let createdAt: String?
+    let updatedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, notes
+        case userId = "user_id"
+        case recordDate = "record_date"
+        case mealSlot = "meal_slot"
+        case dailyPlanId = "daily_plan_id"
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
+    }
+}
+
+/// Calendar item for grid display (aggregated view)
+struct CalendarMealItem: Identifiable, Decodable, Hashable {
+    let recordId: UUID
+    let recordDate: String  // "YYYY-MM-DD"
+    let mealSlot: String
+    let recipeCount: Int
+    let firstRecipeId: UUID?
+    let firstRecipeName: String?
+    let firstRecipePhotoUrl: String?
+    let recipeIds: [UUID]
+    let recipeNames: [String]
+
+    var id: UUID { recordId }
+
+    enum CodingKeys: String, CodingKey {
+        case recordId = "record_id"
+        case recordDate = "record_date"
+        case mealSlot = "meal_slot"
+        case recipeCount = "recipe_count"
+        case firstRecipeId = "first_recipe_id"
+        case firstRecipeName = "first_recipe_name"
+        case firstRecipePhotoUrl = "first_recipe_photo_url"
+        case recipeIds = "recipe_ids"
+        case recipeNames = "recipe_names"
+    }
+}
+
+/// Detailed meal record with all recipes
+struct MealRecordDetail: Identifiable, Decodable, Hashable {
+    let recordId: UUID
+    let recordDate: String
+    let mealSlot: String
+    let notes: String?
+    let recipeId: UUID
+    let recipeName: String
+    let recipePhotoUrl: String?
+    let cookTime: Int?
+    let servings: Int?
+    let sortOrder: Int
+
+    var id: String { "\(recordId)-\(recipeId)" }
+
+    enum CodingKeys: String, CodingKey {
+        case recordId = "record_id"
+        case recordDate = "record_date"
+        case mealSlot = "meal_slot"
+        case notes
+        case recipeId = "recipe_id"
+        case recipeName = "recipe_name"
+        case recipePhotoUrl = "recipe_photo_url"
+        case cookTime = "cook_time"
+        case servings
+        case sortOrder = "sort_order"
+    }
+}

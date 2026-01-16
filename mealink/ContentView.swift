@@ -55,6 +55,7 @@ struct ContentView: View {
 private struct HomeView: View {
     let dataProvider: any DataProvider
     private let planRepo = DailyPlanRepository()
+    private let mealRecordRepo = MealRecordRepository()
 
     @State private var plan: DailyPlan?
     @State private var plannedRecipes: [DBRecipeSummaryRow] = []
@@ -63,6 +64,8 @@ private struct HomeView: View {
     @State private var errorMessage: String?
     @State private var isAddingRecipe = false
     @State private var replacingIndex: Int?
+    @State private var showRecordSuccess = false
+    @State private var showCalendar = false
 
     var body: some View {
         NavigationStack {
@@ -80,6 +83,9 @@ private struct HomeView: View {
                         }
                         Spacer()
                         DateChip()
+                            .onTapGesture {
+                                showCalendar = true
+                            }
                     }
 
                     if isLoading {
@@ -102,7 +108,9 @@ private struct HomeView: View {
                                     let recipe = plannedRecipes[index]
                                     VStack(spacing: Spacing.sm) {
                                         NavigationLink(value: recipe.recipe_id) {
-                                            MainMenuCard(recipe: recipe)
+                                            MainMenuCard(recipe: recipe, onRecordTapped: {
+                                                recordMeal()
+                                            })
                                         }
                                         .buttonStyle(.plain)
 
@@ -223,6 +231,14 @@ private struct HomeView: View {
             .navigationDestination(for: UUID.self) { recipeId in
                 RecipeDetailView(recipeId: recipeId)
             }
+            .alert("記録しました", isPresented: $showRecordSuccess) {
+                Button("OK") { }
+            } message: {
+                Text("今日の夜ごはんを記録しました")
+            }
+            .sheet(isPresented: $showCalendar) {
+                CalendarView()
+            }
         }
     }
 
@@ -291,6 +307,34 @@ private struct HomeView: View {
             }
         }
     }
+
+    private func recordMeal() {
+        print("📝 [HomeView] Recording meal")
+
+        Task {
+            guard let repo = mealRecordRepo else {
+                await MainActor.run {
+                    errorMessage = "記録機能が利用できません"
+                }
+                return
+            }
+
+            do {
+                let todayString = DateFormatterUtil.todayString()
+                let recordId = try await repo.recordMeal(date: todayString, mealSlot: "dinner")
+                print("✅ [HomeView] Meal recorded: \(recordId)")
+
+                await MainActor.run {
+                    showRecordSuccess = true
+                }
+            } catch {
+                await MainActor.run {
+                    errorMessage = "記録に失敗しました: \(error.localizedDescription)"
+                }
+                print("❌ [HomeView] Error recording meal: \(error)")
+            }
+        }
+    }
 }
 
 // MARK: - Date Chip
@@ -314,6 +358,12 @@ private struct DateChip: View {
 
 private struct MainMenuCard: View {
     let recipe: DBRecipeSummaryRow
+    let onRecordTapped: (() -> Void)?
+
+    init(recipe: DBRecipeSummaryRow, onRecordTapped: (() -> Void)? = nil) {
+        self.recipe = recipe
+        self.onRecordTapped = onRecordTapped
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
@@ -376,6 +426,24 @@ private struct MainMenuCard: View {
                     }
                 }
                 .foregroundStyle(Color.textLight)
+
+                // Record button
+                if let onRecordTapped = onRecordTapped {
+                    Button {
+                        onRecordTapped()
+                    } label: {
+                        HStack {
+                            Image(systemName: "checkmark.circle")
+                            Text("記録する")
+                        }
+                        .font(Typography.bodyMedium)
+                        .foregroundStyle(Color.success)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color.success.opacity(0.1))
+                        .cornerRadius(CornerRadius.md)
+                    }
+                }
             }
         }
         .padding(Spacing.lg)

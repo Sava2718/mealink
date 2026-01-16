@@ -1,0 +1,97 @@
+//
+//  MealRecordRepository.swift
+//  mealink
+//
+//  Repository implementation for meal record operations with Supabase
+//
+
+import Foundation
+#if canImport(Supabase)
+import Supabase
+#endif
+
+#if canImport(Supabase)
+final class MealRecordRepository: MealRecordRepositoryProtocol {
+    private let client: SupabaseClient
+
+    init?(client: SupabaseClient? = SupabaseClients.shared.client) {
+        guard let client else { return nil }
+        self.client = client
+    }
+
+    func recordMeal(date: String, mealSlot: String) async throws -> UUID {
+        print("📝 [MealRecord] Recording meal for date: \(date), slot: \(mealSlot)")
+
+        let response = try await client
+            .rpc("rpc_record_meal", params: ["p_plan_date": date, "p_meal_slot": mealSlot])
+            .execute()
+
+        let data = response.data
+        guard let uuidString = String(data: data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\"", with: ""),
+              let recordId = UUID(uuidString: uuidString) else {
+            throw NSError(domain: "MealRecord", code: -1,
+                         userInfo: [NSLocalizedDescriptionKey: "Invalid response from rpc_record_meal"])
+        }
+
+        print("✅ [MealRecord] Created record: \(recordId)")
+        return recordId
+    }
+
+    func fetchCalendarMeals(startDate: String, endDate: String, mealSlot: String) async throws -> [CalendarMealItem] {
+        print("📅 [MealRecord] Fetching calendar from \(startDate) to \(endDate)")
+
+        let response = try await client
+            .rpc("rpc_get_meal_calendar", params: [
+                "p_start_date": startDate,
+                "p_end_date": endDate,
+                "p_meal_slot": mealSlot
+            ])
+            .execute()
+
+        // Debug: print raw response
+        if let jsonString = String(data: response.data, encoding: .utf8) {
+            print("📦 [MealRecord] Raw response: \(jsonString)")
+        }
+
+        do {
+            let items: [CalendarMealItem] = try JSONDecoderUtil.decode([CalendarMealItem].self, from: response.data)
+            print("✅ [MealRecord] Fetched \(items.count) calendar items")
+            return items
+        } catch {
+            print("❌ [MealRecord] Decode error: \(error)")
+            if let decodingError = error as? DecodingError {
+                switch decodingError {
+                case .typeMismatch(let type, let context):
+                    print("❌ Type mismatch: \(type), context: \(context)")
+                case .valueNotFound(let type, let context):
+                    print("❌ Value not found: \(type), context: \(context)")
+                case .keyNotFound(let key, let context):
+                    print("❌ Key not found: \(key), context: \(context)")
+                case .dataCorrupted(let context):
+                    print("❌ Data corrupted: \(context)")
+                @unknown default:
+                    print("❌ Unknown decoding error")
+                }
+            }
+            throw error
+        }
+    }
+
+    func fetchMealRecordDetail(date: String, mealSlot: String) async throws -> [MealRecordDetail] {
+        print("🔍 [MealRecord] Fetching detail for \(date)")
+
+        let response = try await client
+            .rpc("rpc_get_meal_record_detail", params: [
+                "p_record_date": date,
+                "p_meal_slot": mealSlot
+            ])
+            .execute()
+
+        let details: [MealRecordDetail] = try JSONDecoderUtil.decode([MealRecordDetail].self, from: response.data)
+        print("✅ [MealRecord] Fetched \(details.count) recipes in record")
+        return details
+    }
+}
+#endif
