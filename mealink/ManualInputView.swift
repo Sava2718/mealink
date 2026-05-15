@@ -10,19 +10,15 @@ struct ManualInputView: View {
             Section(header: Text("食材情報")) {
                 TextField("食材名", text: $viewModel.name)
                     .onChange(of: viewModel.name) { viewModel.onNameChanged($0) }
-                if !viewModel.suggestions.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(viewModel.suggestions) { suggestion in
-                            Button {
-                                viewModel.selectSuggestion(suggestion)
-                            } label: {
-                                HStack {
-                                    Text(suggestion.name)
-                                    Spacer()
-                                    if let unit = suggestion.unit, !unit.isEmpty {
-                                        Text(unit).foregroundColor(.gray)
-                                    }
-                                }
+                ForEach(viewModel.suggestions) { suggestion in
+                    Button {
+                        viewModel.selectSuggestion(suggestion)
+                    } label: {
+                        HStack {
+                            Text(suggestion.name)
+                            Spacer()
+                            if let unit = suggestion.unit, !unit.isEmpty {
+                                Text(unit).foregroundColor(.gray)
                             }
                         }
                     }
@@ -93,10 +89,16 @@ final class ManualInputViewModel: ObservableObject {
 
     private let repository: InventoryRepository? = SupabaseInventoryRepository()
     private var searchTask: Task<Void, Never>?
+    private var skipNextNameChange = false
 
     func onNameChanged(_ text: String) {
+        if skipNextNameChange {
+            skipNextNameChange = false
+            return
+        }
         guard let repo = repository else { return }
         searchTask?.cancel()
+        suggestions = []
         searchTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000) // 300ms debounce
             guard !Task.isCancelled else { return }
@@ -115,8 +117,9 @@ final class ManualInputViewModel: ObservableObject {
     }
 
     func selectSuggestion(_ suggestion: IngredientSuggestion) {
+        searchTask?.cancel()
+        skipNextNameChange = true
         name = suggestion.name
-        // 選択された食材の単位で上書きする（入力値があっても優先して置き換え）
         unit = suggestion.unit ?? ""
         suggestions = []
     }
