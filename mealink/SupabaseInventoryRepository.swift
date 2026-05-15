@@ -40,24 +40,32 @@ func searchIngredients(keyword: String) async throws -> [IngredientSuggestion] {
     let raw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !raw.isEmpty else { return [] }
 
-    // ログイン済みユーザーの uid（匿名ログインなし）
     let uid = try requireSessionUserId()
 
-    // ひらがな前提の normalized 用（最低限 lowercase）
     let norm = raw.lowercased()
+    // 濁音・半濁音を清音化（連濁対策: "とうふ" で "きぬどうふ" を検索できるように）
+    let plain = devoiceKana(norm)
 
     let response = try await client
         .from("ingredients")
         .select("id,name,category,unit,scope,status,owner_user_id,normalized_name")
-        // 漢字入力救済：name側も部分一致で拾う
-        .or("normalized_name.ilike.\(norm)%,name.ilike.%\(raw)%")
-        // master(active) と user(自分の分) のみに限定
+        .or("normalized_name.ilike.\(norm)%,name.ilike.%\(raw)%,name_kana.ilike.%\(norm)%,name_kana_plain.ilike.%\(plain)%")
         .or("and(scope.eq.master,status.eq.active),and(scope.eq.user,owner_user_id.eq.\(uid.uuidString),status.in.(active,pending))")
+        .order("name", ascending: true)
         .limit(10)
         .execute()
 
     let rows: [IngredientRow] = try decodeResponse(data: response.data)
     return rows.map { $0.toSuggestion() }
+}
+
+private func devoiceKana(_ input: String) -> String {
+    let voiced   = Array("がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ")
+    let unvoiced = Array("かきくけこさしすせそたちつてとはひふへほはひふへほ")
+    return String(input.map { ch in
+        if let i = voiced.firstIndex(of: ch) { return unvoiced[i] }
+        return ch
+    })
 }
 
 

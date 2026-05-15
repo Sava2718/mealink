@@ -9,33 +9,39 @@ import SwiftUI
 
 struct ContentView: View {
     private let dataProvider: any DataProvider = SupabaseProviderFactory.make() ?? MockDataProvider()
+    @State private var selectedTab = 0
 
     var body: some View {
-        TabView {
-            HomeView(dataProvider: dataProvider)
+        TabView(selection: $selectedTab) {
+            HomeView(dataProvider: dataProvider, selectedTab: $selectedTab)
                 .tabItem {
                     Label("ホーム", systemImage: "house")
                 }
+                .tag(0)
 
             InventoryView(dataProvider: dataProvider)
                 .tabItem {
                     Label("在庫", systemImage: "cabinet")
                 }
+                .tag(1)
 
             CaptureView()
                 .tabItem {
                     Label("記録", systemImage: "plus.circle.fill")
                 }
+                .tag(2)
 
             RecipeRootView(dataProvider: dataProvider)
                 .tabItem {
                     Label("検索", systemImage: "magnifyingglass")
                 }
+                .tag(3)
 
             MyPageView()
                 .tabItem {
                     Label("マイページ", systemImage: "person.circle")
                 }
+                .tag(4)
         }
         .preferredColorScheme(.light)
         .onAppear {
@@ -54,6 +60,7 @@ struct ContentView: View {
 
 private struct HomeView: View {
     let dataProvider: any DataProvider
+    @Binding var selectedTab: Int
     private let planRepo = DailyPlanRepository()
     private let mealRecordRepo = MealRecordRepository()
 
@@ -61,6 +68,7 @@ private struct HomeView: View {
     @State private var plan: DailyPlan?
     @State private var plannedRecipes: [DBRecipeSummaryRow] = []
     @State private var suggestions: [DBRecipeSummaryRow] = []
+    @State private var expiringItems: [AggregatedInventoryItem] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var isAddingRecipe = false
@@ -179,15 +187,19 @@ private struct HomeView: View {
                             }
                         }
 
-                        // Alert card (example)
-                        AlertCard(
-                            title: "賞味期限が近い食材",
-                            message: "牛乳があと2日で期限切れです",
-                            actionLabel: "確認",
-                            action: {
-                                // TODO: Navigate to inventory
+                        // Expiry alert cards
+                        if !expiringItems.isEmpty {
+                            VStack(spacing: Spacing.sm) {
+                                ForEach(expiringItems.prefix(3)) { item in
+                                    AlertCard(
+                                        title: "賞味期限が近い食材",
+                                        message: expiryAlertMessage(for: item),
+                                        actionLabel: "確認",
+                                        action: { selectedTab = 1 }
+                                    )
+                                }
                             }
-                        )
+                        }
                     }
                 }
                 .padding(.horizontal, Spacing.lg)
@@ -223,18 +235,37 @@ private struct HomeView: View {
         isLoading = true
         errorMessage = nil
         do {
-            // NEW: Directly fetch today's dinner recipes via RPC
-            plannedRecipes = try await dataProvider.fetchTodayDinnerRecipes()
+            async let dinnerRecipes = dataProvider.fetchTodayDinnerRecipes()
+            async let allRecipes   = dataProvider.fetchRecipeSummary()
+            async let allInventory = dataProvider.fetchAggregatedInventory()
+
+            plannedRecipes = try await dinnerRecipes
             print("🍽️ [HomeView] Loaded \(plannedRecipes.count) dinner recipes")
 
-            // Load suggestions (unchanged)
-            let allRecipes = try await dataProvider.fetchRecipeSummary()
-            suggestions = Array(allRecipes.filter { $0.can_cook }.prefix(4))
+            suggestions = try await Array(allRecipes.filter { $0.can_cook }.prefix(4))
+
+            let inventory = try await allInventory
+            expiringItems = inventory.filter { item in
+                guard let expiry = item.earliestExpiry else { return false }
+                return ExpiryDateFormatter.isExpiringSoon(expiry)
+            }
+            print("⚠️ [HomeView] Expiring items: \(expiringItems.count)")
         } catch {
             errorMessage = error.localizedDescription
             print("❌ [HomeView] Error loading data: \(error)")
         }
         isLoading = false
+    }
+
+    private func expiryAlertMessage(for item: AggregatedInventoryItem) -> String {
+        guard let expiry = item.earliestExpiry else { return "\(item.name)の賞味期限が近いです" }
+        let label = ExpiryDateFormatter.formatExpiry(expiry)
+        switch label {
+        case "期限切れ": return "\(item.name)がすでに期限切れです"
+        case "今日":    return "\(item.name)が今日で期限切れになります"
+        case "明日":    return "\(item.name)が明日で期限切れになります"
+        default:        return "\(item.name)が\(label)で期限切れです"
+        }
     }
 
     private func addRecipe(_ recipe: DBRecipeSummaryRow) {
