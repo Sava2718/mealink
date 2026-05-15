@@ -29,7 +29,7 @@ struct RecipeDetailView: View, Hashable {
                         HeroSection(recipe: recipe, onBack: { dismiss() })
                         RecipeHeaderCard(recipe: recipe, viewModel: viewModel)
                         IngredientsSection(recipe: recipe)
-                        CookingStepsPlaceholder()
+                        RecipeStepsView(recipeId: recipe.id)
                     }
                     .padding(.bottom, 40)
                 }

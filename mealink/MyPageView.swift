@@ -26,26 +26,16 @@ struct MyPageView: View {
                     }
                 }
 
-                // Settings button overlay (top-right)
                 if !viewModel.showAuth {
                     Button {
                         showSettings = true
                     } label: {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 20))
-                            .foregroundStyle(Color.textLight)
-                            .frame(width: 40, height: 40)
-                            .background(Color.card)
-                            .clipShape(Circle())
-                            .shadow(
-                                color: ShadowStyle.standard.color,
-                                radius: ShadowStyle.standard.radius,
-                                x: ShadowStyle.standard.x,
-                                y: ShadowStyle.standard.y
-                            )
+                        SettingsButtonLabel()
                     }
+                    .buttonStyle(SettingsOverlayButtonStyle())
+                    .accessibilityLabel("設定を開く")
                     .padding(.trailing, Spacing.lg)
-                    .padding(.top, Spacing.xl + 50) // Below status bar
+                    .padding(.top, Spacing.xl)
                 }
             }
             .background(
@@ -59,6 +49,45 @@ struct MyPageView: View {
                 await viewModel.refresh()
             }
         }
+    }
+}
+
+private struct SettingsButtonLabel: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "gearshape.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .symbolRenderingMode(.hierarchical)
+
+            Text("設定")
+                .font(Typography.captionSemibold)
+        }
+        .foregroundStyle(Color.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(
+            Capsule()
+                .fill(Color.card.opacity(0.96))
+        )
+        .overlay(
+            Capsule()
+                .stroke(Color.white.opacity(0.75), lineWidth: 1)
+        )
+        .shadow(
+            color: Color.secondary.opacity(0.12),
+            radius: 10,
+            x: 0,
+            y: 4
+        )
+    }
+}
+
+private struct SettingsOverlayButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.78 : 1.0)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .animation(.easeInOut(duration: 0.14), value: configuration.isPressed)
     }
 }
 

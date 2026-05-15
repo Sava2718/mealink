@@ -636,7 +636,7 @@ private struct AddRecipeView: View {
             categoryFiltered = searchFiltered
         } else {
             categoryFiltered = searchFiltered.filter {
-                normalizedCuisine($0.cuisine) == selectedCuisine
+                String.categoryLabel($0.category) == selectedCuisine
             }
         }
 

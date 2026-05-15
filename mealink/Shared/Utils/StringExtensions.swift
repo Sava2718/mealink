@@ -17,6 +17,18 @@ extension String {
         return value.normalizedCuisine()
     }
 
+    /// DB の category 値（英語）を UI チップラベル（日本語）に変換する
+    static func categoryLabel(_ value: String?) -> String {
+        switch value?.lowercased() {
+        case "main":   return "主菜"
+        case "side":   return "副菜"
+        case "soup":   return "汁物"
+        case "rice":   return "ごはん"
+        case "noodle": return "麺類"
+        default:       return "その他"
+        }
+    }
+
     // MARK: - Ingredient Emoji Mapping
 
     /// Returns an appropriate emoji for ingredient name

@@ -12,6 +12,7 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
     let recipe_id: UUID
     let recipe_name: String
     let cuisine: String?
+    let category: String?
     let cook_time: Int?
     let servings: Int?
     let photo_url: String?
@@ -25,6 +26,7 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
         case recipe_id
         case recipe_name
         case cuisine
+        case category
         case cook_time
         case servings
         case photo_url
@@ -65,6 +67,7 @@ final class MockDataProvider: DataProvider {
                 recipe_id: UUID(),
                 recipe_name: "鶏肉と野菜のパステルグリル",
                 cuisine: "洋食",
+                category: "main",
                 cook_time: 15,
                 servings: 2,
                 photo_url: nil,
@@ -144,6 +147,7 @@ final class MockDataProvider: DataProvider {
                 recipe_id: UUID(),
                 recipe_name: "鶏肉と野菜のパステルグリル",
                 cuisine: "洋食",
+                category: "main",
                 cook_time: 15,
                 servings: 2,
                 photo_url: nil,
@@ -154,7 +158,8 @@ final class MockDataProvider: DataProvider {
             DBRecipeSummaryRow(
                 recipe_id: UUID(),
                 recipe_name: "味噌汁",
-                cuisine: "汁物",
+                cuisine: nil,
+                category: "soup",
                 cook_time: 10,
                 servings: 2,
                 photo_url: nil,
@@ -165,7 +170,8 @@ final class MockDataProvider: DataProvider {
             DBRecipeSummaryRow(
                 recipe_id: UUID(),
                 recipe_name: "サラダ",
-                cuisine: "副菜",
+                cuisine: nil,
+                category: "side",
                 cook_time: 5,
                 servings: 2,
                 photo_url: nil,
