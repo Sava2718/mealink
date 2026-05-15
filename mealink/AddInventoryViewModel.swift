@@ -7,7 +7,7 @@ final class AddInventoryViewModel: ObservableObject {
     @Published var suggestions: [IngredientSuggestion] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
-    @Published var successMessage: String?
+    @Published var showToast = false
 
     private let repository: InventoryRepository?
     private var searchTask: Task<Void, Never>?
@@ -66,7 +66,6 @@ final class AddInventoryViewModel: ObservableObject {
             return
         }
         errorMessage = nil
-        successMessage = nil
         isLoading = true
         defer { isLoading = false }
 
@@ -87,7 +86,12 @@ final class AddInventoryViewModel: ObservableObject {
                 requests.append(req)
             }
             try await repo.insertInventory(items: requests)
-            successMessage = "登録が完了しました"
+            rows = [InventoryInputRow()]
+            showToast = true
+            Task {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                showToast = false
+            }
         } catch {
             errorMessage = error.localizedDescription
         }

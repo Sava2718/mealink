@@ -73,14 +73,9 @@ private struct HomeView: View {
                 VStack(alignment: .leading, spacing: Spacing.xxl) {
                     // Header
                     HStack {
-                        VStack(alignment: .leading, spacing: Spacing.xs) {
-                            Text("おはよう 👋")
-                                .font(Typography.greeting)
-                                .foregroundStyle(Color.textLight)
-                            Text("今日の夜ごはん")
-                                .font(Typography.pageTitle)
-                                .foregroundStyle(Color.textColor)
-                        }
+                        Text("今日の夜ごはん")
+                            .font(Typography.pageTitle)
+                            .foregroundStyle(Color.textColor)
                         Spacer()
                         DateChip()
                             .onTapGesture {
@@ -212,13 +207,13 @@ private struct HomeView: View {
             .navigationDestination(for: UUID.self) { recipeId in
                 RecipeDetailView(recipeId: recipeId)
             }
+            .navigationDestination(isPresented: $showCalendar) {
+                CalendarView()
+            }
             .alert("記録しました", isPresented: $showRecordSuccess) {
                 Button("OK") { }
             } message: {
                 Text("今日の夜ごはんを記録しました")
-            }
-            .sheet(isPresented: $showCalendar) {
-                CalendarView()
             }
         }
     }

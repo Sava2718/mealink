@@ -148,7 +148,7 @@ struct HealthLogView: View {
             .padding(.bottom, 100) // Space for tab bar
         }
         .background(Color(hex: "#F0F7F7"))
-        .sheet(isPresented: $showCalendar) {
+        .navigationDestination(isPresented: $showCalendar) {
             CalendarView()
         }
     }

@@ -42,9 +42,6 @@ struct ManualInputView: View {
             if let error = viewModel.errorMessage {
                 Section { Text(error).foregroundColor(.red) }
             }
-            if let success = viewModel.successMessage {
-                Section { Text(success).foregroundColor(.green) }
-            }
 
             Section {
                 Button {
@@ -55,10 +52,30 @@ struct ManualInputView: View {
                         Text("この内容で登録する")
                     }
                 }
-                .disabled(viewModel.isLoading)
+                .disabled(viewModel.isLoading || viewModel.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .navigationTitle("手入力で追加")
+        .overlay(alignment: .top) {
+            if viewModel.showToast {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                    Text("登録しました")
+                        .font(Typography.bodyMedium)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, Spacing.xl)
+                .padding(.vertical, Spacing.lg)
+                .background(Color.primary)
+                .cornerRadius(CornerRadius.lg)
+                .shadow(radius: 8)
+                .padding(.top, 16)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showToast)
+            }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showToast)
     }
 }
 
@@ -71,7 +88,7 @@ final class ManualInputViewModel: ObservableObject {
 @Published var expires: String? = nil
 @Published var isLoading = false
 @Published var errorMessage: String?
-@Published var successMessage: String?
+@Published var showToast = false
     @Published var suggestions: [IngredientSuggestion] = []
 
     private let repository: InventoryRepository? = SupabaseInventoryRepository()
@@ -106,7 +123,6 @@ final class ManualInputViewModel: ObservableObject {
 
     func submit() async {
         errorMessage = nil
-        successMessage = nil
         guard let repo = repository else {
             errorMessage = "Supabaseが利用できません"
             return
@@ -139,7 +155,17 @@ final class ManualInputViewModel: ObservableObject {
                 expiresAt: expires
             )
             try await repo.insertInventory(items: [req])
-            successMessage = "登録が完了しました"
+            name = ""
+            quantity = ""
+            unit = ""
+            location = "冷蔵"
+            expires = nil
+            suggestions = []
+            showToast = true
+            Task {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                showToast = false
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
