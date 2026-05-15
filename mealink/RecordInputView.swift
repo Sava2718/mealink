@@ -169,6 +169,118 @@ struct QuickIngredient: Identifiable {
     let unit: String
 }
 
+// MARK: - Expiry Date Selection Field
+
+struct ExpiryDateSelectionField: View {
+    let title: String
+    @Binding var selectedDateString: String?
+
+    @State private var isExpanded = false
+
+    private var selectedDate: Binding<Date> {
+        Binding(
+            get: {
+                guard let selectedDateString,
+                      let date = DateFormatterUtil.toDate(selectedDateString) else {
+                    return Date()
+                }
+                return date
+            },
+            set: { date in
+                selectedDateString = DateFormatterUtil.toString(date)
+            }
+        )
+    }
+
+    private var displayText: String {
+        guard let selectedDateString,
+              let date = DateFormatterUtil.toDate(selectedDateString) else {
+            return "日付を選択"
+        }
+        return DateFormatterUtil.jpMonthDayWeekday.string(from: date)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            Text(title)
+                .font(Typography.smallSemibold)
+                .foregroundStyle(Color.textColor)
+
+            Button {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    if selectedDateString == nil {
+                        selectedDateString = DateFormatterUtil.todayString()
+                    }
+                    isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: Spacing.md) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.primary)
+
+                    Text(displayText)
+                        .font(Typography.body)
+                        .foregroundStyle(selectedDateString == nil ? Color.textLight : Color.textColor)
+
+                    Spacer()
+
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.textLight)
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                }
+                .padding(Spacing.lg)
+                .background(Color.bg)
+                .cornerRadius(CornerRadius.md)
+                .overlay(
+                    RoundedRectangle(cornerRadius: CornerRadius.md)
+                        .stroke(isExpanded ? Color.primary : Color.border, lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                VStack(spacing: Spacing.sm) {
+                    DatePicker(
+                        "",
+                        selection: selectedDate,
+                        displayedComponents: .date
+                    )
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+
+                    if selectedDateString != nil {
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                selectedDateString = nil
+                            }
+                        } label: {
+                            HStack {
+                                Image(systemName: "xmark.circle")
+                                Text("日付をクリア")
+                            }
+                            .font(Typography.smallSemibold)
+                            .foregroundStyle(Color.textLight)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, Spacing.sm)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(Spacing.sm)
+                .background(Color.card)
+                .cornerRadius(CornerRadius.lg)
+                .overlay(
+                    RoundedRectangle(cornerRadius: CornerRadius.lg)
+                        .stroke(Color.border, lineWidth: 1)
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+}
+
 // MARK: - Manual Input Form Card
 
 struct ManualInputFormCard: View {
@@ -307,18 +419,13 @@ struct ManualInputFormCard: View {
 
             // Expiry date
             VStack(alignment: .leading, spacing: Spacing.sm) {
-                Text("賞味期限（任意）")
-                    .font(Typography.smallSemibold)
-                    .foregroundStyle(Color.textColor)
-                TextField("YYYY-MM-DD", text: $expiry)
-                    .font(Typography.body)
-                    .padding(Spacing.lg)
-                    .background(Color.bg)
-                    .cornerRadius(CornerRadius.md)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: CornerRadius.md)
-                            .stroke(Color.border, lineWidth: 1)
+                ExpiryDateSelectionField(
+                    title: "賞味期限（任意）",
+                    selectedDateString: Binding(
+                        get: { expiry.isEmpty ? nil : expiry },
+                        set: { expiry = $0 ?? "" }
                     )
+                )
             }
 
             // Submit button

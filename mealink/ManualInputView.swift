@@ -29,10 +29,10 @@ struct ManualInputView: View {
                 Picker("保管場所", selection: $viewModel.location) {
                     ForEach(["冷蔵", "冷凍", "常温"], id: \.self) { Text($0) }
                 }
-                TextField("賞味期限 (任意 YYYY-MM-DD)", text: Binding(
-                    get: { viewModel.expires ?? "" },
-                    set: { viewModel.expires = $0.isEmpty ? nil : $0 }
-                ))
+                ExpiryDateSelectionField(
+                    title: "賞味期限（任意）",
+                    selectedDateString: $viewModel.expires
+                )
             }
 
             if let error = viewModel.errorMessage {
