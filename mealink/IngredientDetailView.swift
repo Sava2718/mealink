@@ -1,11 +1,6 @@
-//
-//  IngredientDetailView.swift
-//  mealink
-//
-//  Detail view showing all inventory records for a specific ingredient
-//
-
 import SwiftUI
+
+// MARK: - Ingredient Detail Sheet
 
 struct IngredientDetailView: View {
     let ingredient: AggregatedInventoryItem
@@ -23,81 +18,124 @@ struct IngredientDetailView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.lg) {
-                    // Header with total quantity
-                    VStack(alignment: .leading, spacing: Spacing.sm) {
-                        HStack {
-                            Text(ingredient.emoji)
-                                .font(.system(size: 60))
-                            Spacer()
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
 
+                // ── Handle bar ────────────────────────────────────────
+                Capsule()
+                    .fill(Color.border)
+                    .frame(width: 40, height: 4)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 12)
+                    .padding(.bottom, Spacing.lg)
+
+                // ── Header ────────────────────────────────────────────
+                HStack(spacing: 14) {
+                    Text(ingredient.emoji)
+                        .font(.system(size: 36))
+                        .frame(width: 64, height: 64)
+                        .background(Color.bg)
+                        .cornerRadius(14)
+
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(ingredient.name)
-                            .font(Typography.pageTitle)
+                            .font(.system(size: 20, weight: .bold))
                             .foregroundStyle(Color.textColor)
-
-                        Text("合計: \(QuantityFormatter.format(ingredient.totalQuantity))\(ingredient.unit)")
-                            .font(Typography.heading)
-                            .foregroundStyle(Color.primary)
-                    }
-                    .padding(Spacing.lg)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.card)
-                    .cornerRadius(CornerRadius.xl)
-
-                    // Records list
-                    VStack(alignment: .leading, spacing: Spacing.md) {
-                        Text("保管場所別")
-                            .font(Typography.bodyMedium)
+                        Text("合計 \(QuantityFormatter.format(ingredient.totalQuantity))\(ingredient.unit) · \(ingredient.recordCount)箇所")
+                            .font(Typography.caption)
                             .foregroundStyle(Color.textLight)
+                    }
 
-                        ForEach(sortedRecords) { record in
-                            InventoryRecordCard(record: record) {
-                                editingRecord = record
+                    Spacer()
+
+                    if ingredient.alert, let expiry = ingredient.earliestExpiry {
+                        Text("⚠️ \(ExpiryDateFormatter.formatExpiry(expiry))")
+                            .font(Typography.tiny)
+                            .fontWeight(.bold)
+                            .foregroundStyle(Color(hex: "#D84315"))
+                            .padding(.horizontal, Spacing.md)
+                            .padding(.vertical, 6)
+                            .background(Color(hex: "#FFE0B2"))
+                            .clipShape(Capsule())
+                    }
+                }
+                .padding(.horizontal, Spacing.xl)
+
+                // ── Records section ───────────────────────────────────
+                Text("記録")
+                    .font(Typography.smallSemibold)
+                    .foregroundStyle(Color.textLight)
+                    .padding(.horizontal, Spacing.xl)
+                    .padding(.top, Spacing.xl)
+                    .padding(.bottom, Spacing.sm)
+
+                VStack(spacing: Spacing.sm) {
+                    ForEach(sortedRecords) { record in
+                        DetailRecordCard(
+                            record: record,
+                            onEdit: { editingRecord = record },
+                            onDelete: { Task { await deleteRecord(record) } }
+                        )
+                        .padding(.horizontal, Spacing.xl)
+                    }
+                }
+
+                // ── これを使うレシピ ───────────────────────────────────
+                Text("これを使うレシピ")
+                    .font(Typography.smallSemibold)
+                    .foregroundStyle(Color.textLight)
+                    .padding(.horizontal, Spacing.xl)
+                    .padding(.top, Spacing.xl)
+                    .padding(.bottom, Spacing.sm)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Spacing.md) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            VStack(alignment: .leading, spacing: 6) {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(Color.bg)
+                                    .frame(width: 130, height: 80)
+                                Text("準備中")
+                                    .font(Typography.captionSemibold)
+                                    .foregroundStyle(Color.textLight)
+                                    .frame(width: 130)
                             }
                         }
                     }
-                }
-                .padding(Spacing.lg)
-            }
-            .background(Color.bg)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .foregroundStyle(Color.textColor)
-                    }
+                    .padding(.horizontal, Spacing.xl)
+                    .padding(.bottom, Spacing.xs)
                 }
 
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        showingAddSheet = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .foregroundStyle(Color.primary)
-                    }
+                // ── CTA ───────────────────────────────────────────────
+                Button {
+                    showingAddSheet = true
+                } label: {
+                    Text("+ この食材を追加")
+                        .font(Typography.bodySemibold)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(14)
+                        .background(Color.primary)
+                        .cornerRadius(CornerRadius.md)
+                        .shadow(
+                            color: Color.primary.opacity(0.3),
+                            radius: 8, x: 0, y: 4
+                        )
                 }
+                .padding(.horizontal, Spacing.xl)
+                .padding(.top, Spacing.xl)
+                .padding(.bottom, 40)
             }
         }
+        .background(Color.card)
         .sheet(item: $editingRecord) { record in
             EditInventoryRecordView(
                 record: record,
                 ingredient: ingredient,
-                onSave: { updatedQuantity, updatedUnit, updatedLocation, updatedExpiresAt in
-                    Task {
-                        await updateRecord(record, quantity: updatedQuantity, unit: updatedUnit, location: updatedLocation, expiresAt: updatedExpiresAt)
-                    }
+                onSave: { qty, unit, loc, exp in
+                    Task { await updateRecord(record, quantity: qty, unit: unit, location: loc, expiresAt: exp) }
                 },
-                onDelete: {
-                    Task {
-                        await deleteRecord(record)
-                    }
-                }
+                onDelete: { Task { await deleteRecord(record) } }
             )
         }
         .sheet(isPresented: $showingAddSheet) {
@@ -105,20 +143,22 @@ struct IngredientDetailView: View {
         }
     }
 
-    private func updateRecord(_ record: InventoryItem, quantity: Double, unit: String, location: String, expiresAt: String?) async {
-        guard let repo = SupabaseInventoryRepository() else {
-            print("❌ Failed to create SupabaseInventoryRepository")
-            return
+    // MARK: - Helpers
+
+    private var sortedRecords: [InventoryItem] {
+        records.sorted { r1, r2 in
+            guard let e1 = r1.expiresAt, let e2 = r2.expiresAt else {
+                return r1.expiresAt != nil
+            }
+            return e1 < e2
         }
+    }
 
+    private func updateRecord(_ record: InventoryItem, quantity: Double, unit: String, location: String, expiresAt: String?) async {
+        guard let repo = SupabaseInventoryRepository() else { return }
         do {
-            print("✏️ Attempting to update record with id: \(record.id)")
             try await repo.updateInventory(id: record.id, quantity: quantity, unit: unit, location: location, expiresAt: expiresAt)
-            print("✅ Successfully updated record in database")
-
-            // Update local state
             await MainActor.run {
-                // Find and update the record in the local array
                 if let index = records.firstIndex(where: { $0.id == record.id }) {
                     records[index] = InventoryItem(
                         id: record.id,
@@ -136,141 +176,124 @@ struct IngredientDetailView: View {
                 editingRecord = nil
             }
         } catch {
-            print("❌ Failed to update inventory record: \(error)")
-            print("❌ Error details: \(error.localizedDescription)")
-
-            // Show error to user
-            await MainActor.run {
-                // TODO: Show error alert to user
-            }
+            print("❌ [IngredientDetail] Update failed:", error)
         }
     }
 
     private func deleteRecord(_ record: InventoryItem) async {
-        guard let repo = SupabaseInventoryRepository() else {
-            print("❌ Failed to create SupabaseInventoryRepository")
-            return
-        }
-
+        guard let repo = SupabaseInventoryRepository() else { return }
         do {
-            print("🗑️ Attempting to delete record with id: \(record.id)")
             try await repo.deleteInventory(id: record.id)
-            print("✅ Successfully deleted record from database")
-
-            // Update local state and close views
             await MainActor.run {
                 records.removeAll { $0.id == record.id }
                 editingRecord = nil
-
-                // Close detail view if no records left
-                // The parent InventoryView will refresh automatically when this sheet dismisses
-                if records.isEmpty {
-                    dismiss()
-                }
+                if records.isEmpty { dismiss() }
             }
         } catch {
-            print("❌ Failed to delete inventory record: \(error)")
-            print("❌ Error details: \(error.localizedDescription)")
-
-            // Show error to user
-            await MainActor.run {
-                // TODO: Show error alert to user
-            }
+            print("❌ [IngredientDetail] Delete failed:", error)
         }
     }
-
-    private var sortedRecords: [InventoryItem] {
-        records.sorted { r1, r2 in
-            // Sort by expiration date (earliest first)
-            guard let e1 = r1.expiresAt, let e2 = r2.expiresAt else {
-                return r1.expiresAt != nil
-            }
-            return e1 < e2
-        }
-    }
-
 }
 
-// MARK: - Inventory Record Card
+// MARK: - Detail Record Card
 
-struct InventoryRecordCard: View {
+struct DetailRecordCard: View {
     let record: InventoryItem
     let onEdit: () -> Void
+    let onDelete: () -> Void
+
+    @State private var showDeleteAlert = false
 
     var body: some View {
         HStack(spacing: Spacing.md) {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                HStack(spacing: Spacing.sm) {
-                    if let location = record.location {
-                        Text(locationEmoji(location))
-                            .font(.system(size: 16))
-                        Text(location)
-                            .font(Typography.bodyMedium)
-                            .foregroundStyle(Color.textColor)
-                    }
-
-                    if record.alert {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .foregroundStyle(Color.warning)
-                            .font(.system(size: 14))
-                    }
-                }
-
+            VStack(alignment: .leading, spacing: 4) {
                 Text(record.quantityLabel)
-                    .font(Typography.body)
-                    .foregroundStyle(Color.textLight)
+                    .font(Typography.bodySemibold)
+                    .foregroundStyle(Color.textColor)
 
-                if let expiry = record.expiresAt {
-                    Text("期限: \(formatExpiryDate(expiry))")
-                        .font(Typography.caption)
-                        .foregroundStyle(isExpiringSoon(expiry) ? Color.warning : Color.textLight)
-                }
+                Text(locationDateText)
+                    .font(Typography.tinyRegular)
+                    .foregroundStyle(Color.textLight)
             }
 
             Spacer()
 
-            Button {
-                onEdit()
-            } label: {
-                Text("編集")
-                    .font(Typography.caption)
-                    .foregroundStyle(Color.primary)
-                    .padding(.horizontal, Spacing.md)
-                    .padding(.vertical, Spacing.xs)
-                    .background(Color.primary.opacity(0.1))
-                    .cornerRadius(CornerRadius.sm)
+            HStack(spacing: Spacing.sm) {
+                Button(action: onEdit) {
+                    Text("編集")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.textColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.bg)
+                        .cornerRadius(CornerRadius.xs)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CornerRadius.xs)
+                                .stroke(Color.border, lineWidth: 1)
+                        )
+                }
+
+                Button { showDeleteAlert = true } label: {
+                    Text("削除")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.danger)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .cornerRadius(CornerRadius.xs)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CornerRadius.xs)
+                                .stroke(Color.danger, lineWidth: 1)
+                        )
+                }
             }
         }
-        .padding(Spacing.md)
+        .padding(14)
         .background(Color.card)
         .cornerRadius(CornerRadius.lg)
+        .shadow(
+            color: ShadowStyle.standard.color,
+            radius: ShadowStyle.standard.radius,
+            x: ShadowStyle.standard.x,
+            y: ShadowStyle.standard.y
+        )
+        .alert("記録を削除", isPresented: $showDeleteAlert) {
+            Button("キャンセル", role: .cancel) {}
+            Button("削除", role: .destructive) { onDelete() }
+        } message: {
+            Text("この在庫記録を削除してもよろしいですか？")
+        }
+    }
+
+    private var locationDateText: String {
+        let emoji = locationEmoji(record.location ?? "")
+        let loc = record.location ?? ""
+        if let expiry = record.expiresAt, let dateStr = formatDate(expiry) {
+            return "\(emoji) \(loc) · \(dateStr) まで"
+        }
+        return "\(emoji) \(loc)"
     }
 
     private func locationEmoji(_ location: String) -> String {
         switch location {
-        case "冷蔵庫", "冷蔵":
-            return "❄️"
-        case "冷凍庫", "冷凍":
-            return "🧊"
-        case "野菜室":
-            return "🥕"
-        case "常温":
-            return "🏠"
-        default:
-            return "📦"
+        case "冷蔵庫", "冷蔵": return "❄️"
+        case "冷凍庫", "冷凍": return "🧊"
+        case "野菜室": return "🥕"
+        case "常温": return "🏠"
+        default: return "📦"
         }
     }
 
-    private func formatExpiryDate(_ dateString: String) -> String {
-        return ExpiryDateFormatter.formatExpiry(dateString)
-    }
-
-    private func isExpiringSoon(_ dateString: String) -> Bool {
-        return ExpiryDateFormatter.isExpiringSoon(dateString)
+    private func formatDate(_ dateString: String) -> String? {
+        let inFmt = DateFormatter()
+        inFmt.dateFormat = "yyyy-MM-dd"
+        guard let date = inFmt.date(from: dateString) else { return nil }
+        let outFmt = DateFormatter()
+        outFmt.dateFormat = "yyyy/MM/dd"
+        return outFmt.string(from: date)
     }
 }
 
-// MARK: - Edit Inventory Record View (Placeholder)
+// MARK: - Edit Inventory Record View
 
 struct EditInventoryRecordView: View {
     let record: InventoryItem
@@ -293,7 +316,6 @@ struct EditInventoryRecordView: View {
                         .keyboardType(.decimalPad)
                     TextField("単位", text: $unit)
                 }
-
                 Section("保管場所") {
                     Picker("場所", selection: $location) {
                         Text("冷蔵庫").tag("冷蔵庫")
@@ -302,11 +324,9 @@ struct EditInventoryRecordView: View {
                         Text("常温").tag("常温")
                     }
                 }
-
                 Section("賞味期限") {
                     DatePicker("期限", selection: $expiresAt, displayedComponents: .date)
                 }
-
                 Section {
                     Button(role: .destructive) {
                         showingDeleteAlert = true
@@ -317,7 +337,7 @@ struct EditInventoryRecordView: View {
                 }
             }
             .alert("記録を削除", isPresented: $showingDeleteAlert) {
-                Button("キャンセル", role: .cancel) { }
+                Button("キャンセル", role: .cancel) {}
                 Button("削除", role: .destructive) {
                     onDelete()
                     dismiss()
@@ -329,24 +349,18 @@ struct EditInventoryRecordView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("キャンセル") {
-                        dismiss()
-                    }
+                    Button("キャンセル") { dismiss() }
                 }
-
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("保存") {
-                        saveChanges()
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(quantity.isEmpty)
+                    Button("保存") { saveChanges() }
+                        .fontWeight(.semibold)
+                        .disabled(quantity.isEmpty)
                 }
             }
             .onAppear {
-                // Parse quantity from quantityLabel
                 let numericString = record.quantityLabel.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
                 quantity = numericString
-                unit = extractUnit(from: record.quantityLabel)
+                unit = UnitExtractor.extract(from: record.quantityLabel)
                 location = record.location ?? "冷蔵庫"
                 if let expiryString = record.expiresAt,
                    let date = DateFormatterUtil.toDate(expiryString) {
@@ -356,26 +370,14 @@ struct EditInventoryRecordView: View {
         }
     }
 
-    private func extractUnit(from label: String) -> String {
-        return UnitExtractor.extract(from: label)
-    }
-
     private func saveChanges() {
-        guard let quantityValue = Double(quantity), !unit.isEmpty else {
-            print("❌ Invalid quantity or unit")
-            return
-        }
-
-        // Format expiresAt as ISO8601 string (yyyy-MM-dd format)
-        let expiresAtString = DateFormatterUtil.toString(expiresAt)
-
-        // Call the onSave callback
-        onSave(quantityValue, unit, location, expiresAtString)
+        guard let quantityValue = Double(quantity), !unit.isEmpty else { return }
+        onSave(quantityValue, unit, location, DateFormatterUtil.toString(expiresAt))
         dismiss()
     }
 }
 
-// MARK: - Add Inventory Record View (Placeholder)
+// MARK: - Add Inventory Record View
 
 struct AddInventoryRecordView: View {
     let ingredient: AggregatedInventoryItem
@@ -391,22 +393,16 @@ struct AddInventoryRecordView: View {
             Form {
                 Section("食材") {
                     HStack {
-                        Text(ingredient.emoji)
-                            .font(.system(size: 30))
-                        Text(ingredient.name)
-                            .font(Typography.bodyMedium)
+                        Text(ingredient.emoji).font(.system(size: 30))
+                        Text(ingredient.name).font(Typography.bodyMedium)
                     }
                 }
-
                 Section("数量") {
                     TextField("数量", text: $quantity)
                         .keyboardType(.decimalPad)
                     TextField("単位", text: $unit)
-                        .onAppear {
-                            unit = ingredient.unit
-                        }
+                        .onAppear { unit = ingredient.unit }
                 }
-
                 Section("保管場所") {
                     Picker("場所", selection: $location) {
                         Text("冷蔵庫").tag("冷蔵庫")
@@ -415,7 +411,6 @@ struct AddInventoryRecordView: View {
                         Text("常温").tag("常温")
                     }
                 }
-
                 Section("賞味期限") {
                     DatePicker("期限", selection: $expiresAt, displayedComponents: .date)
                 }
@@ -424,18 +419,12 @@ struct AddInventoryRecordView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("キャンセル") {
-                        dismiss()
-                    }
+                    Button("キャンセル") { dismiss() }
                 }
-
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("追加") {
-                        // TODO: Add new record
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(quantity.isEmpty)
+                    Button("追加") { dismiss() }
+                        .fontWeight(.semibold)
+                        .disabled(quantity.isEmpty)
                 }
             }
         }

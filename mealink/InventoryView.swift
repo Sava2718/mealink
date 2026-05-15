@@ -90,6 +90,7 @@ struct InventoryView: View {
             .task { await load() }
             .sheet(item: $selectedIngredient) { ingredient in
                 IngredientDetailView(ingredient: ingredient, dataProvider: dataProvider)
+                    .presentationDragIndicator(.hidden)
             }
             .onChange(of: selectedIngredient) { oldValue, newValue in
                 // When sheet is dismissed (newValue becomes nil), refresh the list
@@ -252,54 +253,50 @@ struct AggregatedInventoryCardView: View {
 
     var body: some View {
         HStack(spacing: Spacing.md) {
-            // Emoji icon
             Text(item.emoji)
-                .font(.system(size: 40))
-                .frame(width: 60, height: 60)
+                .font(.system(size: 26))
+                .frame(width: 50, height: 50)
                 .background(Color.bg)
                 .cornerRadius(CornerRadius.md)
 
-            // Item details
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: Spacing.xs) {
                     Text(item.name)
-                        .font(Typography.bodyMedium)
+                        .font(Typography.bodySemibold)
                         .foregroundStyle(Color.textColor)
 
                     if item.recordCount > 1 {
                         Text("\(item.recordCount)箇所")
-                            .font(Typography.caption)
+                            .font(Typography.tiny)
                             .foregroundStyle(Color.textLight)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
                             .background(Color.bg)
-                            .cornerRadius(CornerRadius.sm)
+                            .cornerRadius(4)
                     }
 
                     if item.alert {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .foregroundStyle(Color.warning)
-                            .font(.system(size: 14))
+                        Text("⚠️")
+                            .font(.system(size: 12))
                     }
                 }
 
-                Text("\(formatQuantity(item.totalQuantity))\(item.unit)")
-                    .font(Typography.body)
+                Text("\(QuantityFormatter.format(item.totalQuantity))\(item.unit)")
+                    .font(Typography.small)
                     .foregroundStyle(Color.textLight)
 
                 if let expiry = item.earliestExpiry {
-                    Text("期限: \(formatExpiryDate(expiry))")
-                        .font(Typography.caption)
+                    Text("期限: \(ExpiryDateFormatter.formatExpiry(expiry))")
+                        .font(Typography.tinyRegular)
                         .foregroundStyle(item.alert ? Color.warning : Color.textLight)
                 }
             }
 
             Spacer()
 
-            // Chevron
-            Image(systemName: "chevron.right")
+            Text("›")
+                .font(.system(size: 16))
                 .foregroundStyle(Color.textLight)
-                .font(.system(size: 14))
         }
         .padding(Spacing.md)
         .background(Color.card)
@@ -310,35 +307,5 @@ struct AggregatedInventoryCardView: View {
             x: ShadowStyle.standard.x,
             y: ShadowStyle.standard.y
         )
-    }
-
-    private func formatQuantity(_ quantity: Double) -> String {
-        if quantity.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(Int(quantity))
-        } else {
-            return String(format: "%.1f", quantity)
-        }
-    }
-
-    private func formatExpiryDate(_ dateString: String) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        guard let date = formatter.date(from: dateString) else { return dateString }
-
-        let calendar = Calendar.current
-        let components = calendar.dateComponents([.day], from: Date(), to: date)
-
-        if let days = components.day {
-            if days == 0 {
-                return "今日"
-            } else if days == 1 {
-                return "明日"
-            } else if days < 0 {
-                return "期限切れ"
-            } else {
-                return "あと\(days)日"
-            }
-        }
-        return dateString
     }
 }

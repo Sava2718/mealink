@@ -57,18 +57,18 @@ private struct HomeView: View {
     private let planRepo = DailyPlanRepository()
     private let mealRecordRepo = MealRecordRepository()
 
+    @State private var navigationPath = NavigationPath()
     @State private var plan: DailyPlan?
     @State private var plannedRecipes: [DBRecipeSummaryRow] = []
     @State private var suggestions: [DBRecipeSummaryRow] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var isAddingRecipe = false
-    @State private var replacingIndex: Int?
     @State private var showRecordSuccess = false
     @State private var showCalendar = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigationPath) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.xxl) {
                     // Header
@@ -102,36 +102,20 @@ private struct HomeView: View {
                         // Today's menu section
                         VStack(spacing: Spacing.md) {
                             if !plannedRecipes.isEmpty {
-                                // Display all planned recipes
                                 let _ = print("🍽️ [HomeView] Displaying \(plannedRecipes.count) recipes")
-                                ForEach(plannedRecipes.indices, id: \.self) { index in
-                                    let recipe = plannedRecipes[index]
-                                    VStack(spacing: Spacing.sm) {
-                                        NavigationLink(value: recipe.recipe_id) {
-                                            MainMenuCard(recipe: recipe, onRecordTapped: {
-                                                recordMeal()
-                                            })
-                                        }
-                                        .buttonStyle(.plain)
-
-                                        HStack(spacing: Spacing.sm) {
-                                            Button("変更") {
-                                                replacingIndex = index
-                                                isAddingRecipe = true
-                                            }
-                                            .secondaryButtonStyle()
-
-                                            Button("削除") {
-                                                removeRecipe(at: index)
-                                            }
-                                            .dangerButtonStyle()
-                                        }
+                                ForEach(plannedRecipes) { recipe in
+                                    SwipeToDeleteCard(
+                                        onTap: { navigationPath.append(recipe.recipe_id) },
+                                        onDelete: { removeRecipe(recipe: recipe) }
+                                    ) {
+                                        MainMenuCard(recipe: recipe, onRecordTapped: {
+                                            recordMeal()
+                                        })
                                     }
                                 }
 
                                 // Add another dish button
                                 Button {
-                                    replacingIndex = nil
                                     isAddingRecipe = true
                                 } label: {
                                     HStack {
@@ -161,7 +145,6 @@ private struct HomeView: View {
                                         .font(Typography.body)
                                         .foregroundStyle(Color.textLight)
                                     Button("献立を探す") {
-                                        replacingIndex = nil
                                         isAddingRecipe = true
                                     }
                                     .primaryButtonStyle()
@@ -180,7 +163,6 @@ private struct HomeView: View {
                                         .foregroundStyle(Color.textColor)
                                     Spacer()
                                     Button {
-                                        replacingIndex = nil
                                         isAddingRecipe = true
                                     } label: {
                                         HStack(spacing: 2) {
@@ -224,7 +206,6 @@ private struct HomeView: View {
                     dataProvider: dataProvider
                 ) { selectedRecipe in
                     addRecipe(selectedRecipe)
-                    replacingIndex = nil
                     isAddingRecipe = false
                 }
             }
@@ -262,25 +243,13 @@ private struct HomeView: View {
     }
 
     private func addRecipe(_ recipe: DBRecipeSummaryRow) {
-        print("🔍 [HomeView] Adding recipe: \(recipe.recipe_name)")
-        let targetIndex = replacingIndex
-        print("🔍 [HomeView] replacingIndex: \(String(describing: targetIndex))")
-
         Task {
             guard let repo = planRepo else { return }
             do {
-                if let index = targetIndex, index < plannedRecipes.count {
-                    // Replace existing recipe
-                    print("🔄 [HomeView] Replacing recipe at index \(index)")
-                    let oldRecipeId = plannedRecipes[index].recipe_id
-                    try await repo.replaceRecipeInDinnerPlan(oldRecipeId: oldRecipeId, newRecipeId: recipe.recipe_id)
-                } else if !plannedRecipes.contains(where: { $0.recipe_id == recipe.recipe_id }) {
-                    // Add new recipe
-                    print("➕ [HomeView] Adding new recipe")
+                if !plannedRecipes.contains(where: { $0.recipe_id == recipe.recipe_id }) {
+                    print("➕ [HomeView] Adding recipe: \(recipe.recipe_name)")
                     try await repo.addRecipeToDinnerPlan(recipeId: recipe.recipe_id)
                 }
-
-                // Reload to sync with backend
                 await loadData()
             } catch {
                 await MainActor.run {
@@ -290,18 +259,26 @@ private struct HomeView: View {
         }
     }
 
-    private func removeRecipe(at index: Int) {
-        guard index < plannedRecipes.count else { return }
-        let removedRecipe = plannedRecipes[index]
-        print("🗑️ [HomeView] Removing recipe: \(removedRecipe.recipe_name)")
+    private func removeRecipe(recipe: DBRecipeSummaryRow) {
+        print("🗑️ [HomeView] Removing recipe: \(recipe.recipe_name)")
+        let previousRecipes = plannedRecipes
+        plannedRecipes.removeAll { $0.recipe_id == recipe.recipe_id }
 
         Task {
-            guard let repo = planRepo else { return }
+            guard let repo = planRepo else {
+                await MainActor.run {
+                    errorMessage = "献立の削除機能が利用できません"
+                    plannedRecipes = previousRecipes
+                }
+                return
+            }
+
             do {
-                try await repo.removeRecipeFromDinnerPlan(recipeId: removedRecipe.recipe_id)
+                try await repo.removeRecipeFromDinnerPlan(recipeId: recipe.recipe_id)
                 await loadData()
             } catch {
                 await MainActor.run {
+                    plannedRecipes = previousRecipes
                     errorMessage = "献立の削除に失敗しました。\n\(error.localizedDescription)"
                 }
             }
@@ -650,5 +627,107 @@ private struct AddRecipeView: View {
 
     private func normalizedCuisine(_ cuisine: String?) -> String {
         return String.normalizedCuisine(cuisine)
+    }
+}
+
+// MARK: - Swipe To Delete Card
+
+private struct SwipeToDeleteCard<Content: View>: View {
+    let onTap: () -> Void
+    let onDelete: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var offset: CGFloat = 0
+    @State private var dragStartOffset: CGFloat = 0
+    @State private var isHorizontalDrag = false
+    @State private var suppressTap = false
+    @State private var isDeleting = false
+
+    private let revealWidth: CGFloat = 88
+    private var isOpen: Bool { offset < -10 }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Button {
+                guard !isDeleting else { return }
+                isDeleting = true
+                onDelete()
+            } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 18, weight: .medium))
+                    Text("削除")
+                        .font(Typography.tiny)
+                }
+                .foregroundStyle(.white)
+                .frame(width: revealWidth)
+                .frame(maxHeight: .infinity)
+                .background(Color.danger)
+                .cornerRadius(CornerRadius.xxxl)
+            }
+            .buttonStyle(.plain)
+            .disabled(!isOpen || isDeleting)
+            .opacity(isOpen ? 1 : 0)
+            .zIndex(0)
+
+            content()
+                .contentShape(Rectangle())
+                .offset(x: offset)
+                .zIndex(1)
+                .onTapGesture {
+                    guard !suppressTap else { return }
+                    if isOpen {
+                        close()
+                    } else {
+                        onTap()
+                    }
+                }
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 6, coordinateSpace: .local)
+                        .onChanged { value in
+                            let horizontal = value.translation.width
+                            let vertical = value.translation.height
+
+                            if !isHorizontalDrag {
+                                guard abs(horizontal) > 4 else { return }
+                                guard abs(horizontal) > abs(vertical) * 1.1 else { return }
+                                isHorizontalDrag = true
+                                dragStartOffset = offset
+                            }
+
+                            let proposedOffset = dragStartOffset + horizontal
+                            offset = min(0, max(-revealWidth, proposedOffset))
+                        }
+                        .onEnded { value in
+                            defer {
+                                isHorizontalDrag = false
+                                dragStartOffset = offset
+                            }
+
+                            guard isHorizontalDrag else { return }
+
+                            suppressTap = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                suppressTap = false
+                            }
+
+                            let predictedOffset = dragStartOffset + value.predictedEndTranslation.width
+                            let shouldOpen = offset < -revealWidth * 0.45 || predictedOffset < -revealWidth * 0.65
+
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                offset = shouldOpen ? -revealWidth : 0
+                            }
+                        }
+                )
+        }
+        .frame(maxWidth: .infinity)
+        .clipped()
+    }
+
+    private func close() {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+            offset = 0
+            dragStartOffset = 0
+        }
     }
 }
