@@ -8,8 +8,6 @@ struct DailyPlan: Decodable {
     let user_id: UUID
     let plan_date: String
     let meal_slot: String
-    let planned_recipe_id: UUID?
-    let status: String?
 }
 
 #if canImport(Supabase)
@@ -53,13 +51,11 @@ final class DailyPlanRepository: DailyPlanRepositoryProtocol {
             let user_id: UUID
             let plan_date: String
             let meal_slot: String
-            let planned_recipe_id: UUID?
         }
         let payload = Payload(
             user_id: uid,
             plan_date: planDate,
-            meal_slot: "dinner",
-            planned_recipe_id: planRecipeId
+            meal_slot: "dinner"
         )
         _ = try await client
             .from("daily_plans")

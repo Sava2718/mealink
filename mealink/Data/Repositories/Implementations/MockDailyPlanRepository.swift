@@ -42,9 +42,7 @@ final class MockDailyPlanRepository: DailyPlanRepositoryProtocol {
             id: UUID(),
             user_id: UUID(),
             plan_date: todayDateString(),
-            meal_slot: "dinner",
-            planned_recipe_id: planRecipeId,
-            status: "active"
+            meal_slot: "dinner"
         )
     }
 
