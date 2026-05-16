@@ -10,11 +10,13 @@ import SwiftUI
 struct ContentView: View {
     private let dataProvider: any DataProvider = SupabaseProviderFactory.make() ?? MockDataProvider()
     @State private var selectedTab = 0
+    @State private var homePopToRootID = 0
 
     var body: some View {
         ZStack(alignment: .bottom) {
             TabView(selection: $selectedTab) {
-                HomeView(dataProvider: dataProvider, selectedTab: $selectedTab)
+                HomeView(dataProvider: dataProvider, selectedTab: $selectedTab,
+                         popToRootID: homePopToRootID)
                     .tag(0)
                 InventoryView(dataProvider: dataProvider)
                     .tag(1)
@@ -27,7 +29,9 @@ struct ContentView: View {
             }
             .toolbar(.hidden, for: .tabBar)
 
-            AppTabBar(selectedTab: $selectedTab)
+            AppTabBar(selectedTab: $selectedTab, onSameTabTapped: { tab in
+                if tab == 0 { homePopToRootID += 1 }
+            })
         }
         .preferredColorScheme(.light)
         .onAppear {
@@ -42,6 +46,7 @@ struct ContentView: View {
 
 private struct AppTabBar: View {
     @Binding var selectedTab: Int
+    var onSameTabTapped: (Int) -> Void = { _ in }
 
     private struct TabItem {
         let tag: Int
@@ -65,7 +70,11 @@ private struct AppTabBar: View {
             HStack(spacing: 0) {
                 ForEach(items, id: \.tag) { item in
                     Button {
-                        selectedTab = item.tag
+                        if selectedTab == item.tag {
+                            onSameTabTapped(item.tag)
+                        } else {
+                            selectedTab = item.tag
+                        }
                     } label: {
                         tabLabel(item)
                     }
@@ -110,6 +119,7 @@ private struct AppTabBar: View {
 private struct HomeView: View {
     let dataProvider: any DataProvider
     @Binding var selectedTab: Int
+    let popToRootID: Int
     private let planRepo = DailyPlanRepository()
     private let mealRecordRepo = MealRecordRepository()
 
@@ -343,42 +353,47 @@ private struct HomeView: View {
                                 let list = Array(suggestions.prefix(3))
                                 ForEach(Array(list.enumerated()), id: \.element.recipe_id) { idx, recipe in
                                     if idx > 0 { HairlineView() }
-                                    HStack(spacing: 16) {
-                                        recipeThumb(recipe, size: 72)
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            EyebrowText(text: String.categoryLabel(recipe.category))
-                                            Text(recipe.recipe_name)
-                                                .font(Typography.bodySerif)
-                                                .foregroundStyle(Color.ink)
-                                            HStack(spacing: 10) {
-                                                Text("\(recipe.cook_time ?? 0) min")
-                                                    .font(.system(size: 11))
-                                                    .foregroundStyle(Color.sub)
-                                                Text("·")
-                                                    .font(.system(size: 11))
-                                                    .foregroundStyle(Color.muted)
-                                                if recipe.can_cook {
-                                                    Text("○ 作れる")
-                                                        .font(.system(size: 11, weight: .semibold))
-                                                        .foregroundStyle(Color.sage)
-                                                } else {
-                                                    Text("− \(recipe.shortage_items_count) 不足")
-                                                        .font(.system(size: 11, weight: .semibold))
-                                                        .foregroundStyle(Color.ochre)
+                                    Button {
+                                        navigationPath.append(recipe.recipe_id)
+                                    } label: {
+                                        HStack(spacing: 16) {
+                                            recipeThumb(recipe, size: 72)
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                EyebrowText(text: String.categoryLabel(recipe.category))
+                                                Text(recipe.recipe_name)
+                                                    .font(Typography.bodySerif)
+                                                    .foregroundStyle(Color.ink)
+                                                HStack(spacing: 10) {
+                                                    Text("\(recipe.cook_time ?? 0) min")
+                                                        .font(.system(size: 11))
+                                                        .foregroundStyle(Color.sub)
+                                                    Text("·")
+                                                        .font(.system(size: 11))
+                                                        .foregroundStyle(Color.muted)
+                                                    if recipe.can_cook {
+                                                        Text("○ 作れる")
+                                                            .font(.system(size: 11, weight: .semibold))
+                                                            .foregroundStyle(Color.sage)
+                                                    } else {
+                                                        Text("− \(recipe.shortage_items_count) 不足")
+                                                            .font(.system(size: 11, weight: .semibold))
+                                                            .foregroundStyle(Color.ochre)
+                                                    }
                                                 }
                                             }
+                                            Spacer()
+                                            Button {
+                                                addRecipe(recipe)
+                                            } label: {
+                                                Image(systemName: "plus")
+                                                    .font(.system(size: 14, weight: .medium))
+                                                    .foregroundStyle(Color.ink)
+                                            }
                                         }
-                                        Spacer()
-                                        Button {
-                                            addRecipe(recipe)
-                                        } label: {
-                                            Image(systemName: "plus")
-                                                .font(.system(size: 14, weight: .medium))
-                                                .foregroundStyle(Color.ink)
-                                        }
+                                        .padding(.horizontal, 22)
+                                        .padding(.vertical, 14)
                                     }
-                                    .padding(.horizontal, 22)
-                                    .padding(.vertical, 14)
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
@@ -441,6 +456,9 @@ private struct HomeView: View {
                 Button("OK") { }
             } message: {
                 Text("今日の夜ごはんを記録しました")
+            }
+            .onChange(of: popToRootID) { _, _ in
+                navigationPath = NavigationPath()
             }
         }
     }
@@ -843,14 +861,14 @@ private struct SwipeToDeleteCard<Content: View>: View {
                 .contentShape(Rectangle())
                 .offset(x: offset)
                 .zIndex(1)
-                .onTapGesture {
-                    guard !suppressTap else { return }
-                    if isOpen { close() } else { onTap() }
-                }
-                // UIKit ベースのジェスチャー検出。ScrollView と競合しない。
+                // タップも含め UIKit 側で一元管理。SwiftUI .onTapGesture は削除。
                 .overlay(
                     HorizontalSwipeDetector(
                         isOpen: isOpen,
+                        onTap: {
+                            guard !suppressTap else { return }
+                            if isOpen { close() } else { onTap() }
+                        },
                         onBegan: { dragStartOffset = offset },
                         onChanged: { t in
                             offset = min(0, max(-revealWidth, dragStartOffset + t))
@@ -890,6 +908,7 @@ private struct SwipeToDeleteCard<Content: View>: View {
 
 private struct HorizontalSwipeDetector: UIViewRepresentable {
     var isOpen: Bool
+    var onTap: () -> Void
     var onBegan: () -> Void
     var onChanged: (CGFloat) -> Void
     var onEnded: (CGFloat, CGFloat) -> Void
@@ -899,12 +918,13 @@ private struct HorizontalSwipeDetector: UIViewRepresentable {
         let v = UIView()
         v.backgroundColor = .clear
         v.addGestureRecognizer(context.coordinator.pan)
+        v.addGestureRecognizer(context.coordinator.tap)
         return v
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.update(isOpen: isOpen, onBegan: onBegan, onChanged: onChanged,
-                                   onEnded: onEnded, onCancelled: onCancelled)
+        context.coordinator.update(isOpen: isOpen, onTap: onTap, onBegan: onBegan,
+                                   onChanged: onChanged, onEnded: onEnded, onCancelled: onCancelled)
     }
 
     static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {}
@@ -913,6 +933,7 @@ private struct HorizontalSwipeDetector: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         private var isOpen: Bool = false
+        private var onTap: (() -> Void)?
         private var onBegan: (() -> Void)?
         private var onChanged: ((CGFloat) -> Void)?
         private var onEnded: ((CGFloat, CGFloat) -> Void)?
@@ -920,26 +941,39 @@ private struct HorizontalSwipeDetector: UIViewRepresentable {
         private var didBegin = false
 
         lazy var pan: UIPanGestureRecognizer = {
-            let g = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
+            let g = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
             g.delegate = self
             g.cancelsTouchesInView = false
             g.delaysTouchesBegan = false
             return g
         }()
 
+        lazy var tap: UITapGestureRecognizer = {
+            let g = UITapGestureRecognizer(target: self, action: #selector(handleTap))
+            g.delegate = self
+            g.cancelsTouchesInView = false
+            return g
+        }()
+
         func update(isOpen: Bool,
+                    onTap: @escaping () -> Void,
                     onBegan: @escaping () -> Void,
                     onChanged: @escaping (CGFloat) -> Void,
                     onEnded: @escaping (CGFloat, CGFloat) -> Void,
                     onCancelled: @escaping () -> Void) {
             self.isOpen = isOpen
+            self.onTap = onTap
             self.onBegan = onBegan
             self.onChanged = onChanged
             self.onEnded = onEnded
             self.onCancelled = onCancelled
         }
 
-        @objc func handle(_ g: UIPanGestureRecognizer) {
+        @objc func handleTap() {
+            onTap?()
+        }
+
+        @objc func handlePan(_ g: UIPanGestureRecognizer) {
             let t = g.translation(in: g.view).x
             let v = g.velocity(in: g.view).x
             switch g.state {
@@ -961,8 +995,9 @@ private struct HorizontalSwipeDetector: UIViewRepresentable {
             }
         }
 
-        // 水平優勢かつ、左スワイプ or（開いている時の）右スワイプのみ開始
+        // タップは常に許可、パンは水平優勢 + 左 or（開放時）右のみ
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            if g is UITapGestureRecognizer { return true }
             guard let pan = g as? UIPanGestureRecognizer else { return true }
             let vel = pan.velocity(in: pan.view)
             guard abs(vel.x) > abs(vel.y) * 2.0 else { return false }
