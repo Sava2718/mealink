@@ -18,12 +18,6 @@ struct InventoryView: View {
                 // ── Header ────────────────────────────────────────
                 VStack(alignment: .leading, spacing: 0) {
                     EyebrowText(text: "Inventory · 在庫")
-
-                    Text("冷蔵庫の\n中身。")
-                        .font(.custom("HiraMinProN-W6", size: 28))
-                        .foregroundStyle(Color.ink)
-                        .lineSpacing(4)
-                        .padding(.top, 8)
                 }
                 .padding(.top, 20)
                 .padding(.horizontal, 22)

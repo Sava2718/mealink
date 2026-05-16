@@ -158,9 +158,6 @@ private struct HomeView: View {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 6) {
                             EyebrowText(text: eyebrowDate)
-                            Text("今日の\n夜ごはん。")
-                                .font(Typography.displayMedium)
-                                .foregroundStyle(Color.ink)
                         }
                         Spacer()
                         Text(dayNumber)

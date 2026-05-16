@@ -17,17 +17,13 @@ struct RecordInputView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xxl) {
-                // Title
-                Text("食材を追加")
-                    .font(Typography.pageTitle)
-                    .foregroundStyle(Color.textColor)
+                // Header
+                EyebrowText(text: "Capture · 食材追加")
                     .padding(.top, Spacing.xl)
 
                 // Quick add section
                 VStack(alignment: .leading, spacing: Spacing.md) {
-                    Text("よく使う食材")
-                        .font(Typography.sectionTitle)
-                        .foregroundStyle(Color.textColor)
+                    EyebrowText(text: "Quick Add")
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
                         ForEach(quickIngredients) { item in
