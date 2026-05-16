@@ -1,11 +1,6 @@
-//
-//  RecipeDetailView.swift
-//  mealink
-//
-//  Polished recipe detail screen based on HTML mockup
-//
-
 import SwiftUI
+
+// MARK: - Recipe Detail View
 
 struct RecipeDetailView: View, Hashable {
     let recipeId: UUID
@@ -15,558 +10,364 @@ struct RecipeDetailView: View, Hashable {
 
     var body: some View {
         ZStack {
+            Color.bg.ignoresSafeArea()
+
             if viewModel.isLoading {
-                LoadingView()
-            } else if let errorMessage = viewModel.errorMessage {
-                ErrorView(message: errorMessage) {
-                    Task {
-                        await viewModel.loadRecipeDetail(recipeId: recipeId)
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let message = viewModel.errorMessage {
+                VStack(spacing: 20) {
+                    Text(message)
+                        .font(Typography.bodySerif)
+                        .foregroundStyle(Color.clay)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 40)
+                    Button("再試行") {
+                        Task { await viewModel.loadRecipeDetail(recipeId: recipeId) }
                     }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .padding(.horizontal, 60)
                 }
             } else if let recipe = viewModel.recipe {
                 ScrollView {
                     VStack(spacing: 0) {
                         HeroSection(recipe: recipe, onBack: { dismiss() })
-                        RecipeHeaderCard(recipe: recipe, viewModel: viewModel)
+                        TitleSection(recipe: recipe)
                         IngredientsSection(recipe: recipe)
+                        CTASection(viewModel: viewModel)
                         RecipeStepsView(recipeId: recipe.id)
+                            .padding(.bottom, 80)
                     }
-                    .padding(.bottom, 40)
                 }
-                .background(Color(hex: "#F5F5F5"))
+                .background(Color.bg)
                 .ignoresSafeArea(edges: .top)
             }
 
-            // Success toast overlay
+            // Toast
             if viewModel.showSuccessToast {
-                SuccessToast(message: "今日の献立に追加しました")
+                VStack {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 14))
+                        Text("今日の献立に追加しました")
+                            .font(.system(size: 13, weight: .semibold))
+                            .tracking(0.5)
+                    }
+                    .foregroundStyle(Color.bg)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .background(Color.ink)
+                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                    .padding(.top, 60)
+                    Spacer()
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showSuccessToast)
             }
         }
         .navigationBarHidden(true)
-        .alert("機能は準備中です", isPresented: $viewModel.showFeatureComingSoon) {
-            Button("OK") {}
-        }
-        .task {
-            await viewModel.loadRecipeDetail(recipeId: recipeId)
-        }
+        .task { await viewModel.loadRecipeDetail(recipeId: recipeId) }
     }
 
-    // Hashable conformance
-    static func == (lhs: RecipeDetailView, rhs: RecipeDetailView) -> Bool {
-        lhs.recipeId == rhs.recipeId
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(recipeId)
-    }
+    static func == (lhs: RecipeDetailView, rhs: RecipeDetailView) -> Bool { lhs.recipeId == rhs.recipeId }
+    func hash(into hasher: inout Hasher) { hasher.combine(recipeId) }
 }
 
 // MARK: - Hero Section
 
-struct HeroSection: View {
+private struct HeroSection: View {
     let recipe: RecipeDetail
     let onBack: () -> Void
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            // Background - Emoji or Photo
-            if let photoUrl = recipe.photoUrl, let url = URL(string: photoUrl) {
-                AsyncImage(url: url) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    LinearGradient(
-                        colors: [Color(hex: "#7CB342"), Color(hex: "#558B2F")],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+        ZStack(alignment: .top) {
+            // Image
+            Group {
+                if let urlStr = recipe.photoUrl, let url = URL(string: urlStr) {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let img):
+                            img.resizable().aspectRatio(contentMode: .fill)
+                        default:
+                            Color.surfaceSunken
+                                .overlay(
+                                    Image(systemName: "fork.knife")
+                                        .font(.system(size: 48))
+                                        .foregroundStyle(Color.muted)
+                                )
+                        }
+                    }
+                } else {
+                    Color.surfaceSunken
+                        .overlay(
+                            Image(systemName: "fork.knife")
+                                .font(.system(size: 48))
+                                .foregroundStyle(Color.muted)
+                        )
                 }
-                .frame(height: 280)
-                .clipped()
-            } else {
-                // Fallback emoji background
-                ZStack {
-                    LinearGradient(
-                        colors: [Color(hex: "#E8F5E9"), Color(hex: "#C5E1A5")],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    Text("🍽️")
-                        .font(.system(size: 100))
-                }
-                .frame(height: 280)
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: 360)
+            .clipped()
 
-            // Overlay buttons
+            // Nav buttons
             HStack {
-                // Back button
-                Button {
-                    onBack()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(.black.opacity(0.3))
-                        .clipShape(Circle())
+                Button { onBack() } label: {
+                    Circle()
+                        .fill(Color.ink.opacity(0.55))
+                        .frame(width: 36, height: 36)
+                        .overlay(
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 16, weight: .light))
+                                .foregroundStyle(Color.bg)
+                        )
                 }
+                .buttonStyle(.plain)
 
                 Spacer()
 
-                // Status badge
-                HStack(spacing: 6) {
-                    Text(recipe.canCook ? "✓" : "⚠️")
-                        .font(.system(size: 14))
-                    Text(recipe.canCook ? "今すぐ作れる" : "不足 \(recipe.shortageCount)品")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(recipe.canCook ? Color(hex: "#7CB342") : Color(hex: "#F57C00"))
-                .cornerRadius(20)
-                .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
+                Circle()
+                    .fill(Color.ink.opacity(0.55))
+                    .frame(width: 36, height: 36)
+                    .overlay(
+                        Image(systemName: "heart")
+                            .font(.system(size: 16, weight: .light))
+                            .foregroundStyle(Color.bg)
+                    )
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 50)
+            .padding(.horizontal, 22)
+            .padding(.top, 56)
         }
     }
 }
 
-// MARK: - Recipe Header Card
+// MARK: - Title Section
 
-struct RecipeHeaderCard: View {
+private struct TitleSection: View {
     let recipe: RecipeDetail
-    @ObservedObject var viewModel: RecipeDetailViewModel
+
+    private var categoryEyebrow: String {
+        let jp = String.categoryLabel(recipe.cuisine)
+        let en = categoryEnglish(jp)
+        return "\(en) · \(jp)"
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            // Title + Favorite
-            HStack(alignment: .top) {
-                Text(recipe.name)
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(Color(hex: "#2C3E50"))
-                    .lineLimit(2)
+        VStack(alignment: .leading, spacing: 0) {
 
-                Spacer()
+            // Eyebrow + Title
+            EyebrowText(text: categoryEyebrow)
+                .padding(.top, 24)
 
-                Button {
-                    // Favorite feature - coming soon
-                    viewModel.showComingSoonAlert()
-                } label: {
-                    Image(systemName: "heart")
-                        .font(.system(size: 24))
-                        .foregroundStyle(Color(hex: "#E0E0E0"))
-                }
-                .disabled(true)
+            Text(recipe.name + "。")
+                .font(.custom("HiraMinProN-W6", size: 32))
+                .foregroundStyle(Color.ink)
+                .lineSpacing(4)
+                .kerning(-0.5)
+                .padding(.top, 10)
+
+            // Metrics row
+            HStack(spacing: 0) {
+                RecipeMetric(value: "\(recipe.cookTime ?? 0)", label: "Minutes")
+                Rectangle().fill(Color.hairline).frame(width: 0.5)
+                RecipeMetric(value: "\(recipe.servings ?? 0)", label: "Servings")
+                Rectangle().fill(Color.hairline).frame(width: 0.5)
+                RecipeMetric(value: "—", label: "kcal")
             }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 24)
+            .overlay(alignment: .top) { HairlineView() }
+            .overlay(alignment: .bottom) { HairlineView() }
 
-            // Meta tags
-            HStack(spacing: 12) {
-                if let cookTime = recipe.cookTime {
-                    MetaTag(icon: "⏱️", label: "\(cookTime)分")
-                }
-                if let servings = recipe.servings {
-                    MetaTag(icon: "👥", label: "\(servings)人分")
-                }
-                MetaTag(icon: "🔥", label: "カロリー情報なし")
-                if let cuisine = recipe.cuisine {
-                    MetaTag(icon: "🍚", label: cuisine)
-                }
+            // Status
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(recipe.canCook ? Color.sage : Color.ochre)
+                    .frame(width: 8, height: 8)
+                EyebrowText(
+                    text: recipe.canCook
+                        ? "○ 今すぐ作れる · Ready to cook"
+                        : "− \(recipe.shortageCount) items missing",
+                    color: recipe.canCook ? .sage : .ochre
+                )
             }
-
-            // CTA Buttons
-            HStack(spacing: 12) {
-                // Primary button - 今日作る
-                Button {
-                    Task {
-                        await viewModel.addToTodayDinner()
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Text("🍳")
-                            .font(.system(size: 18))
-                        Text("今日作る")
-                            .font(.system(size: 16, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color(hex: "#7CB342"))
-                    .cornerRadius(12)
-                    .shadow(color: Color(hex: "#7CB342").opacity(0.3), radius: 8, x: 0, y: 4)
-                }
-
-                // Secondary button - 献立に追加
-                Button {
-                    viewModel.showComingSoonAlert()
-                } label: {
-                    HStack(spacing: 8) {
-                        Text("📅")
-                            .font(.system(size: 18))
-                        Text("献立に追加")
-                            .font(.system(size: 16, weight: .semibold))
-                    }
-                    .foregroundStyle(Color(hex: "#7CB342"))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(.white)
-                    .cornerRadius(12)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color(hex: "#7CB342"), lineWidth: 2)
-                    )
-                }
-            }
+            .padding(.top, 20)
         }
-        .padding(24)
-        .background(.white)
-        .cornerRadius(radius: 24, corners: [.topLeft, .topRight])
-        .offset(y: -20)
-        .shadow(color: .black.opacity(0.08), radius: 12, x: 0, y: -4)
+        .padding(.horizontal, 22)
+        .padding(.bottom, 0)
+    }
+
+    private func categoryEnglish(_ jp: String) -> String {
+        switch jp {
+        case "主菜": return "Main"
+        case "副菜": return "Side"
+        case "汁物": return "Soup"
+        case "ごはん": return "Rice"
+        case "麺類": return "Noodles"
+        default: return "Recipe"
+        }
+    }
+}
+
+private struct RecipeMetric: View {
+    let value: String
+    let label: String
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.custom("HiraMinProN-W6", size: 28))
+                .foregroundStyle(Color.ink)
+            EyebrowText(text: label)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
     }
 }
 
 // MARK: - Ingredients Section
 
-struct IngredientsSection: View {
+private struct IngredientsSection: View {
     let recipe: RecipeDetail
 
-    var missingIngredients: [RecipeIngredientDetail] {
+    private var missingIngredients: [RecipeIngredientDetail] {
         recipe.ingredients.filter { $0.status == .missing }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            // Section title
-            HStack {
-                Text("材料")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Color(hex: "#2C3E50"))
-                if let servings = recipe.servings {
-                    Text("(\(servings)人分)")
-                        .font(.system(size: 16))
-                        .foregroundStyle(Color(hex: "#7F8C8D"))
+        VStack(alignment: .leading, spacing: 0) {
+
+            // Section head
+            VStack(alignment: .leading, spacing: 4) {
+                EyebrowText(text: "Ingredients")
+                Text("材料 (\(recipe.servings.map { "\($0)人分" } ?? ""))")
+                    .font(.custom("HiraMinProN-W6", size: 15))
+                    .foregroundStyle(Color.ink)
+            }
+            .padding(.top, 28)
+            .padding(.bottom, 0)
+
+            // Ingredient rows
+            VStack(spacing: 0) {
+                ForEach(Array(recipe.ingredients.enumerated()), id: \.element.id) { i, ingredient in
+                    HStack(alignment: .center, spacing: 12) {
+                        // Name
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ingredient.name)
+                                .font(.custom("HiraMinProN-W3", size: 16))
+                                .foregroundStyle(Color.ink)
+                        }
+
+                        Spacer()
+
+                        // Quantity
+                        HStack(alignment: .firstTextBaseline, spacing: 2) {
+                            if let amt = ingredient.requiredAmount {
+                                Text(QuantityFormatter.format(amt))
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(Color.ink)
+                            }
+                            Text(ingredient.requiredUnit)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.sub)
+                        }
+                        .frame(minWidth: 48, alignment: .trailing)
+
+                        // Status
+                        Text(statusLabel(ingredient.status))
+                            .font(.system(size: 9, weight: .semibold))
+                            .tracking(0.6)
+                            .foregroundStyle(statusColor(ingredient.status))
+                            .frame(minWidth: 56, alignment: .trailing)
+                    }
+                    .padding(.vertical, 14)
+                    .overlay(alignment: .top) { HairlineView() }
+                    .overlay(alignment: .bottom) {
+                        if i == recipe.ingredients.count - 1 { HairlineView() }
+                    }
                 }
             }
+            .padding(.top, 16)
 
-            // Ingredients list
-            VStack(spacing: 12) {
-                ForEach(recipe.ingredients) { ingredient in
-                    RecipeIngredientRow(ingredient: ingredient)
-                }
-            }
-
-            // Missing ingredients alert
+            // Missing alert
             if !missingIngredients.isEmpty {
-                MissingIngredientsAlert(missingCount: missingIngredients.count) {
-                    // TODO: Navigate to shopping list
+                HStack(spacing: 14) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 18, weight: .light))
+                        .foregroundStyle(Color.ochre)
+                    VStack(alignment: .leading, spacing: 3) {
+                        EyebrowText(text: "\(missingIngredients.count) missing item\(missingIngredients.count > 1 ? "s" : "")", color: .ochre)
+                        Text(missingIngredients.map { $0.name }.joined(separator: "、") + "を買い物リストに追加")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.ink)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .light))
+                        .foregroundStyle(Color.ochre)
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .overlay(
+                    RoundedRectangle(cornerRadius: CornerRadius.v2)
+                        .stroke(Color.ochre, lineWidth: 0.5)
+                )
+                .padding(.top, 18)
             }
         }
-        .padding(24)
-        .background(.white)
-        .cornerRadius(20)
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: 2)
-    }
-}
-
-// MARK: - Recipe Ingredient Row
-
-struct RecipeIngredientRow: View {
-    let ingredient: RecipeIngredientDetail
-
-    var body: some View {
-        HStack(spacing: 14) {
-            // Emoji icon
-            Text(ingredient.name.ingredientEmoji)
-                .font(.system(size: 28))
-                .frame(width: 44, height: 44)
-                .background(Color(hex: "#F5F5F5"))
-                .cornerRadius(10)
-
-            // Name & Amount
-            VStack(alignment: .leading, spacing: 4) {
-                Text(ingredient.name)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Color(hex: "#2C3E50"))
-
-                if let amount = ingredient.requiredAmount {
-                    Text("\(Int(amount)) \(ingredient.requiredUnit)")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color(hex: "#7F8C8D"))
-                } else {
-                    Text(ingredient.requiredUnit)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color(hex: "#7F8C8D"))
-                }
-            }
-
-            Spacer()
-
-            // Status badge
-            StatusBadge(status: ingredient.status)
-        }
-        .padding(14)
-        .background(statusBackgroundColor(ingredient.status))
-        .cornerRadius(12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(statusBorderColor(ingredient.status), lineWidth: 1)
-        )
+        .padding(.horizontal, 22)
+        .padding(.bottom, 4)
     }
 
-    private func statusBackgroundColor(_ status: IngredientStatus) -> Color {
+    private func statusLabel(_ status: IngredientStatus) -> String {
         switch status {
-        case .inStock: return Color(hex: "#E8F5E9")
-        case .missing: return Color(hex: "#FFEBEE")
-        case .seasoning: return Color(hex: "#F5F5F5")
-        case .unknown: return .white
+        case .inStock:   return "○ 在庫あり"
+        case .missing:   return "✕ 不足"
+        case .seasoning: return "◇ 調味料"
+        case .unknown:   return "— 不明"
         }
     }
 
-    private func statusBorderColor(_ status: IngredientStatus) -> Color {
+    private func statusColor(_ status: IngredientStatus) -> Color {
         switch status {
-        case .inStock: return Color(hex: "#C8E6C9")
-        case .missing: return Color(hex: "#FFCDD2")
-        case .seasoning: return Color(hex: "#E0E0E0")
-        case .unknown: return Color(hex: "#E0E0E0")
+        case .inStock:   return Color.sage
+        case .missing:   return Color.clay
+        case .seasoning: return Color.muted
+        case .unknown:   return Color.muted
         }
     }
 }
 
-// MARK: - Status Badge
+// MARK: - CTA Section
 
-struct StatusBadge: View {
-    let status: IngredientStatus
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(statusIcon)
-                .font(.system(size: 14, weight: .bold))
-            Text(statusLabel)
-                .font(.system(size: 13, weight: .semibold))
-        }
-        .foregroundStyle(statusColor)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(statusColor.opacity(0.15))
-        .cornerRadius(8)
-    }
-
-    private var statusIcon: String {
-        switch status {
-        case .inStock: return "✓"
-        case .missing: return "✗"
-        case .seasoning: return "調"
-        case .unknown: return "?"
-        }
-    }
-
-    private var statusLabel: String {
-        switch status {
-        case .inStock: return "在庫"
-        case .missing: return "不足"
-        case .seasoning: return "調味料"
-        case .unknown: return "不明"
-        }
-    }
-
-    private var statusColor: Color {
-        switch status {
-        case .inStock: return Color(hex: "#7CB342")
-        case .missing: return Color(hex: "#E53935")
-        case .seasoning: return Color(hex: "#9E9E9E")
-        case .unknown: return Color(hex: "#757575")
-        }
-    }
-}
-
-// MARK: - Missing Ingredients Alert
-
-struct MissingIngredientsAlert: View {
-    let missingCount: Int
-    let onShoppingList: () -> Void
+private struct CTASection: View {
+    @ObservedObject var viewModel: RecipeDetailViewModel
 
     var body: some View {
-        HStack(spacing: 14) {
-            Text("⚠️")
-                .font(.system(size: 24))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(missingCount)品の材料が不足しています")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color(hex: "#D84315"))
-                Text("買い物リストに追加して購入しましょう")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color(hex: "#6D4C41"))
+        VStack(spacing: 12) {
+            Button {
+                Task { await viewModel.addToTodayDinner() }
+            } label: {
+                Text("今日作る · Add to tonight")
             }
-
-            Spacer()
+            .buttonStyle(PrimaryButtonStyle())
 
             Button {
-                onShoppingList()
+                viewModel.showComingSoonAlert()
             } label: {
-                HStack(spacing: 4) {
-                    Text("🛒")
-                        .font(.system(size: 14))
-                    Text("リストへ")
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color(hex: "#F57C00"))
-                .cornerRadius(8)
+                Text("作り方を見る ↓")
             }
+            .buttonStyle(GhostButtonStyle())
         }
-        .padding(16)
-        .background(Color(hex: "#FFE0B2"))
-        .cornerRadius(14)
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(Color(hex: "#FFB74D"), lineWidth: 1.5)
-        )
-    }
-}
-
-// MARK: - Cooking Steps Placeholder
-
-struct CookingStepsPlaceholder: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("作り方")
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(Color(hex: "#2C3E50"))
-
-            VStack(spacing: 12) {
-                Text("📝")
-                    .font(.system(size: 40))
-                Text("作り方は準備中です")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Color(hex: "#7F8C8D"))
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
-            .background(Color(hex: "#FAFAFA"))
-            .cornerRadius(16)
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(Color(hex: "#E0E0E0"), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
-            )
+        .padding(.horizontal, 22)
+        .padding(.top, 28)
+        .padding(.bottom, 36)
+        .alert("機能は準備中です", isPresented: $viewModel.showFeatureComingSoon) {
+            Button("OK") {}
         }
-        .padding(24)
-        .background(.white)
-        .cornerRadius(20)
-        .padding(.horizontal, 16)
-        .padding(.top, 16)
-        .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: 2)
     }
 }
 
-// MARK: - Helper Views
-
-struct MetaTag: View {
-    let icon: String
-    let label: String
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(icon)
-                .font(.system(size: 14))
-            Text(label)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color(hex: "#5D4037"))
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color(hex: "#F5F5F5"))
-        .cornerRadius(8)
-    }
-}
-
-struct SuccessToast: View {
-    let message: String
-
-    var body: some View {
-        VStack {
-            HStack(spacing: 12) {
-                Text("✓")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
-                Text(message)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 16)
-            .background(Color(hex: "#7CB342"))
-            .cornerRadius(14)
-            .shadow(color: .black.opacity(0.2), radius: 12, x: 0, y: 4)
-            .padding(.top, 60)
-
-            Spacer()
-        }
-        .transition(.move(edge: .top).combined(with: .opacity))
-        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: true)
-    }
-}
-
-struct LoadingView: View {
-    var body: some View {
-        VStack(spacing: 20) {
-            ProgressView()
-                .scaleEffect(1.5)
-            Text("読み込み中...")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Color(hex: "#7F8C8D"))
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(hex: "#F5F5F5"))
-    }
-}
-
-struct ErrorView: View {
-    let message: String
-    let retry: () -> Void
-
-    var body: some View {
-        VStack(spacing: 24) {
-            Text("⚠️")
-                .font(.system(size: 60))
-            Text(message)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Color(hex: "#E53935"))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
-
-            Button {
-                retry()
-            } label: {
-                Text("再試行")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 32)
-                    .padding(.vertical, 12)
-                    .background(Color(hex: "#7CB342"))
-                    .cornerRadius(10)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(hex: "#F5F5F5"))
-    }
-}
-
-// MARK: - Helper Extensions
-
-extension View {
-    func cornerRadius(radius: CGFloat, corners: UIRectCorner) -> some View {
-        clipShape(RoundedCorner(radius: radius, corners: corners))
-    }
-}
+// MARK: - Helpers (kept for backward compat)
 
 struct RoundedCorner: Shape {
     var radius: CGFloat = .infinity
@@ -579,5 +380,11 @@ struct RoundedCorner: Shape {
             cornerRadii: CGSize(width: radius, height: radius)
         )
         return Path(path.cgPath)
+    }
+}
+
+extension View {
+    func cornerRadius(radius: CGFloat, corners: UIRectCorner) -> some View {
+        clipShape(RoundedCorner(radius: radius, corners: corners))
     }
 }
