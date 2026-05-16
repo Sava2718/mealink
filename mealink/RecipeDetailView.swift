@@ -158,7 +158,7 @@ private struct TitleSection: View {
             EyebrowText(text: categoryEyebrow)
                 .padding(.top, 24)
 
-            Text(recipe.name + "。")
+            Text(recipe.name)
                 .font(.custom("HiraMinProN-W6", size: 32))
                 .foregroundStyle(Color.ink)
                 .lineSpacing(4)
