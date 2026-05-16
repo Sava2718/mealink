@@ -11,7 +11,9 @@ struct ContentView: View {
     private let dataProvider: any DataProvider = SupabaseProviderFactory.make() ?? MockDataProvider()
     @State private var selectedTab = 0
     @State private var homePopToRootID = 0
+    @State private var recordPopToRootID = 0
     @State private var searchPopToRootID = 0
+    @State private var myPagePopToRootID = 0
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -21,18 +23,20 @@ struct ContentView: View {
                     .tag(0)
                 InventoryView(dataProvider: dataProvider)
                     .tag(1)
-                CaptureView()
+                CaptureView(popToRootID: recordPopToRootID)
                     .tag(2)
                 RecipeRootView(dataProvider: dataProvider, popToRootID: searchPopToRootID)
                     .tag(3)
-                MyPageView()
+                MyPageView(popToRootID: myPagePopToRootID)
                     .tag(4)
             }
             .toolbar(.hidden, for: .tabBar)
 
             AppTabBar(selectedTab: $selectedTab, onSameTabTapped: { tab in
                 if tab == 0 { homePopToRootID += 1 }
+                if tab == 2 { recordPopToRootID += 1 }
                 if tab == 3 { searchPopToRootID += 1 }
+                if tab == 4 { myPagePopToRootID += 1 }
             })
         }
         .preferredColorScheme(.light)
@@ -637,9 +641,11 @@ private struct HomeView: View {
 // MARK: - Other Tab Views
 
 private struct CaptureView: View {
+    let popToRootID: Int
+
     var body: some View {
         NavigationStack {
-            RecordInputView()
+            RecordInputView(popToRootID: popToRootID)
         }
     }
 }

@@ -9,37 +9,64 @@ import SwiftUI
 
 struct CalendarView: View {
     @StateObject private var viewModel = CalendarViewModel()
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
+                HStack {
+                    Button { dismiss() } label: {
+                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                            .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                            .frame(width: 32, height: 32)
+                            .overlay(
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 16, weight: .light))
+                                    .foregroundStyle(Color.ink)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    EyebrowText(text: "Meal calendar")
+
+                    Spacer()
+
+                    Color.clear.frame(width: 32, height: 32)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 14)
+                .padding(.bottom, 4)
+
+                HairlineView()
+
                 // Month selector
                 HStack {
                     Button {
                         viewModel.previousMonth()
                     } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(Color.textColor)
+                        monthButtonIcon("chevron.left")
                     }
+                    .buttonStyle(.plain)
 
                     Spacer()
 
                     Text(viewModel.currentMonthTitle)
-                        .font(Typography.pageTitle)
-                        .foregroundStyle(Color.textColor)
+                        .font(.custom("HiraMinProN-W6", size: 24))
+                        .foregroundStyle(Color.ink)
 
                     Spacer()
 
                     Button {
                         viewModel.nextMonth()
                     } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(Color.textColor)
+                        monthButtonIcon("chevron.right")
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, Spacing.lg)
+                .padding(.horizontal, 22)
+                .padding(.top, 8)
 
                 // Weekday headers
                 HStack(spacing: 0) {
@@ -92,8 +119,8 @@ struct CalendarView: View {
             .padding(.bottom, 100)
         }
         .background(Color.bg)
-        .navigationTitle("食事記録")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .task {
             await viewModel.loadCalendar()
         }
@@ -111,5 +138,16 @@ struct CalendarView: View {
                 MealRecordDetailView(date: dateItem.dateString)
             }
         }
+    }
+
+    private func monthButtonIcon(_ systemName: String) -> some View {
+        RoundedRectangle(cornerRadius: CornerRadius.v2)
+            .stroke(Color.hairlineStrong, lineWidth: 0.5)
+            .frame(width: 32, height: 32)
+            .overlay(
+                Image(systemName: systemName)
+                    .font(.system(size: 14, weight: .light))
+                    .foregroundStyle(Color.ink)
+            )
     }
 }

@@ -3,11 +3,17 @@ import SwiftUI
 // MARK: - Record Input View
 
 struct RecordInputView: View {
+    let popToRootID: Int
+
     @State private var goToManual = false
     @State private var selectedQuickItem: QuickIngredient?
     @State private var inventoryRepo: InventoryRepository?
     @State private var showSuccessToast = false
     @State private var errorMessage: String?
+
+    init(popToRootID: Int = 0) {
+        self.popToRootID = popToRootID
+    }
 
     var body: some View {
         ScrollView {
@@ -136,6 +142,11 @@ struct RecordInputView: View {
         .onAppear {
             inventoryRepo = SupabaseInventoryRepository()
         }
+        .onChange(of: popToRootID) { _, _ in
+            goToManual = false
+            selectedQuickItem = nil
+            errorMessage = nil
+        }
         .overlay(alignment: .top) {
             if showSuccessToast {
                 HStack(spacing: 8) {
@@ -239,7 +250,7 @@ private struct MethodRow: View {
 
 // MARK: - Quick Ingredient Model
 
-struct QuickIngredient: Identifiable {
+struct QuickIngredient: Identifiable, Equatable {
     let id: String
     let name: String
     let englishName: String
@@ -476,11 +487,17 @@ struct ManualInputFormCard: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
         .onAppear {
-            if let item = quickItem {
-                ingredientName = item.name
-                unit = item.unit
-            }
+            applyQuickItem(quickItem)
         }
+        .onChange(of: quickItem) { _, newItem in
+            applyQuickItem(newItem)
+        }
+    }
+
+    private func applyQuickItem(_ item: QuickIngredient?) {
+        guard let item else { return }
+        ingredientName = item.name
+        unit = item.unit
     }
 
     private func submitIngredient() {

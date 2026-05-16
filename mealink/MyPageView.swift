@@ -7,8 +7,15 @@ import Supabase
 // MARK: - MyPage View
 
 struct MyPageView: View {
+    let popToRootID: Int
+
     @StateObject private var viewModel = MyPageViewModel()
     @State private var showSettings = false
+    @State private var showCalendar = false
+
+    init(popToRootID: Int = 0) {
+        self.popToRootID = popToRootID
+    }
 
     var body: some View {
         NavigationStack {
@@ -16,13 +23,24 @@ struct MyPageView: View {
                 if viewModel.showAuth {
                     AuthView()
                 } else {
-                    MyPageContent(viewModel: viewModel, showSettings: $showSettings)
+                    MyPageContent(
+                        viewModel: viewModel,
+                        showSettings: $showSettings,
+                        showCalendar: $showCalendar
+                    )
                 }
             }
             .navigationDestination(isPresented: $showSettings) {
                 MyPageSettingsView(viewModel: viewModel)
             }
+            .navigationDestination(isPresented: $showCalendar) {
+                CalendarView()
+            }
             .task { await viewModel.refresh() }
+            .onChange(of: popToRootID) { _, _ in
+                showSettings = false
+                showCalendar = false
+            }
         }
     }
 }
@@ -32,7 +50,7 @@ struct MyPageView: View {
 private struct MyPageContent: View {
     @ObservedObject var viewModel: MyPageViewModel
     @Binding var showSettings: Bool
-    @State private var showCalendar = false
+    @Binding var showCalendar: Bool
 
     private let nutritionData: [(en: String, jp: String, value: Double)] = [
         ("Protein",  "タンパク質", 0.75),
@@ -202,9 +220,6 @@ private struct MyPageContent: View {
             .padding(.bottom, 80)
         }
         .background(Color.bg)
-        .navigationDestination(isPresented: $showCalendar) {
-            CalendarView()
-        }
     }
 }
 
