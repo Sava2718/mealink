@@ -759,7 +759,6 @@ private struct SwipeToDeleteCard<Content: View>: View {
 
     @State private var offset: CGFloat = 0
     @State private var dragStartOffset: CGFloat = 0
-    @State private var isHorizontalDrag = false
     @State private var suppressTap = false
     @State private var isDeleting = false
 
@@ -797,48 +796,28 @@ private struct SwipeToDeleteCard<Content: View>: View {
                 .zIndex(1)
                 .onTapGesture {
                     guard !suppressTap else { return }
-                    if isOpen {
-                        close()
-                    } else {
-                        onTap()
-                    }
+                    if isOpen { close() } else { onTap() }
                 }
-                .highPriorityGesture(
-                    DragGesture(minimumDistance: 6, coordinateSpace: .local)
-                        .onChanged { value in
-                            let horizontal = value.translation.width
-                            let vertical = value.translation.height
-
-                            if !isHorizontalDrag {
-                                guard abs(horizontal) > 4 else { return }
-                                guard abs(horizontal) > abs(vertical) * 1.1 else { return }
-                                isHorizontalDrag = true
-                                dragStartOffset = offset
-                            }
-
-                            let proposedOffset = dragStartOffset + horizontal
-                            offset = min(0, max(-revealWidth, proposedOffset))
-                        }
-                        .onEnded { value in
-                            defer {
-                                isHorizontalDrag = false
-                                dragStartOffset = offset
-                            }
-
-                            guard isHorizontalDrag else { return }
-
+                // UIKit ベースのジェスチャー検出。ScrollView と競合しない。
+                .overlay(
+                    HorizontalSwipeDetector(
+                        onBegan: { dragStartOffset = offset },
+                        onChanged: { t in
+                            offset = min(0, max(-revealWidth, dragStartOffset + t))
+                        },
+                        onEnded: { t, vx in
                             suppressTap = true
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                                suppressTap = false
-                            }
-
-                            let predictedOffset = dragStartOffset + value.predictedEndTranslation.width
-                            let shouldOpen = offset < -revealWidth * 0.45 || predictedOffset < -revealWidth * 0.65
-
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { suppressTap = false }
+                            let predicted = dragStartOffset + t + vx * 0.12
+                            let shouldOpen = offset < -revealWidth * 0.45 || predicted < -revealWidth * 0.65
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
                                 offset = shouldOpen ? -revealWidth : 0
                             }
+                        },
+                        onCancelled: {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { offset = 0 }
                         }
+                    )
                 )
         }
         .frame(maxWidth: .infinity)
@@ -849,6 +828,96 @@ private struct SwipeToDeleteCard<Content: View>: View {
         withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
             offset = 0
             dragStartOffset = 0
+        }
+    }
+}
+
+// MARK: - Horizontal Swipe Detector (UIKit)
+// overlay として content の上に配置する透明 UIView にジェスチャーを直付けする。
+// - gestureRecognizerShouldBegin で縦方向なら即 false → ScrollView が縦スクロールを引き継ぐ
+// - cancelsTouchesInView = false → ボタンなど配下のタッチをキャンセルしない
+// - shouldRecognizeSimultaneously = true → ScrollView / SwiftUI ジェスチャーと共存
+
+private struct HorizontalSwipeDetector: UIViewRepresentable {
+    var onBegan: () -> Void
+    var onChanged: (CGFloat) -> Void
+    var onEnded: (CGFloat, CGFloat) -> Void
+    var onCancelled: () -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView()
+        v.backgroundColor = .clear
+        v.addGestureRecognizer(context.coordinator.pan)
+        return v
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.update(onBegan: onBegan, onChanged: onChanged,
+                                   onEnded: onEnded, onCancelled: onCancelled)
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        private var onBegan: (() -> Void)?
+        private var onChanged: ((CGFloat) -> Void)?
+        private var onEnded: ((CGFloat, CGFloat) -> Void)?
+        private var onCancelled: (() -> Void)?
+        private var didBegin = false
+
+        lazy var pan: UIPanGestureRecognizer = {
+            let g = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
+            g.delegate = self
+            g.cancelsTouchesInView = false
+            g.delaysTouchesBegan = false
+            return g
+        }()
+
+        func update(onBegan: @escaping () -> Void,
+                    onChanged: @escaping (CGFloat) -> Void,
+                    onEnded: @escaping (CGFloat, CGFloat) -> Void,
+                    onCancelled: @escaping () -> Void) {
+            self.onBegan = onBegan
+            self.onChanged = onChanged
+            self.onEnded = onEnded
+            self.onCancelled = onCancelled
+        }
+
+        @objc func handle(_ g: UIPanGestureRecognizer) {
+            let t = g.translation(in: g.view).x
+            let v = g.velocity(in: g.view).x
+            switch g.state {
+            case .began:
+                didBegin = true
+                onBegan?()
+            case .changed:
+                guard didBegin else { return }
+                onChanged?(t)
+            case .ended:
+                guard didBegin else { didBegin = false; return }
+                didBegin = false
+                onEnded?(t, v)
+            default:
+                if didBegin {
+                    didBegin = false
+                    onCancelled?()
+                }
+            }
+        }
+
+        // 左方向かつ水平が明確に優勢な場合のみ開始
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let pan = g as? UIPanGestureRecognizer else { return true }
+            let vel = pan.velocity(in: pan.view)
+            return vel.x < 0 && abs(vel.x) > abs(vel.y) * 2.0
+        }
+
+        // ScrollView / SwiftUI ジェスチャーと同時認識を許可
+        func gestureRecognizer(_ g: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            return true
         }
     }
 }
