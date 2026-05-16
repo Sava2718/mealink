@@ -21,113 +21,103 @@ struct IngredientDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
 
-                // ── Handle bar ────────────────────────────────────────
+                // ── Handle bar ─────────────────────────────────────
                 Capsule()
-                    .fill(Color.border)
-                    .frame(width: 40, height: 4)
+                    .fill(Color.hairlineStrong)
+                    .frame(width: 32, height: 3)
                     .frame(maxWidth: .infinity)
+                    .padding(.top, 14)
+                    .padding(.bottom, 18)
+
+                // ── Hero ──────────────────────────────────────────
+                VStack(alignment: .leading, spacing: 0) {
+                    EyebrowText(text: ingredient.category)
+
+                    Text(ingredient.name)
+                        .font(.custom("HiraMinProN-W6", size: 26))
+                        .foregroundStyle(Color.ink)
+                        .padding(.top, 8)
+
+                    HStack(alignment: .center, spacing: 16) {
+                        Text("\(QuantityFormatter.format(ingredient.totalQuantity))\(ingredient.unit) · \(ingredient.recordCount) spot\(ingredient.recordCount > 1 ? "s" : "")")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.sub)
+
+                        if ingredient.alert, let expiry = ingredient.earliestExpiry {
+                            Text(ExpiryDateFormatter.formatExpiry(expiry))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color.ochre)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                        .stroke(Color.ochre, lineWidth: 0.5)
+                                )
+                        }
+                    }
                     .padding(.top, 12)
-                    .padding(.bottom, Spacing.lg)
-
-                // ── Header ────────────────────────────────────────────
-                HStack(spacing: 14) {
-                    Text(ingredient.emoji)
-                        .font(.system(size: 36))
-                        .frame(width: 64, height: 64)
-                        .background(Color.bg)
-                        .cornerRadius(14)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ingredient.name)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(Color.textColor)
-                        Text("合計 \(QuantityFormatter.format(ingredient.totalQuantity))\(ingredient.unit) · \(ingredient.recordCount)箇所")
-                            .font(Typography.caption)
-                            .foregroundStyle(Color.textLight)
-                    }
-
-                    Spacer()
-
-                    if ingredient.alert, let expiry = ingredient.earliestExpiry {
-                        Text("⚠️ \(ExpiryDateFormatter.formatExpiry(expiry))")
-                            .font(Typography.tiny)
-                            .fontWeight(.bold)
-                            .foregroundStyle(Color(hex: "#D84315"))
-                            .padding(.horizontal, Spacing.md)
-                            .padding(.vertical, 6)
-                            .background(Color(hex: "#FFE0B2"))
-                            .clipShape(Capsule())
-                    }
                 }
-                .padding(.horizontal, Spacing.xl)
+                .padding(.horizontal, 22)
 
-                // ── Records section ───────────────────────────────────
-                Text("記録")
-                    .font(Typography.smallSemibold)
-                    .foregroundStyle(Color.textLight)
-                    .padding(.horizontal, Spacing.xl)
-                    .padding(.top, Spacing.xl)
-                    .padding(.bottom, Spacing.sm)
+                // ── Records ────────────────────────────────────────
+                VStack(alignment: .leading, spacing: 0) {
+                    EyebrowText(text: "Record")
+                        .padding(.bottom, 12)
 
-                VStack(spacing: Spacing.sm) {
+                    HairlineView()
+
                     ForEach(sortedRecords) { record in
-                        DetailRecordCard(
+                        DetailRecordRow(
                             record: record,
                             onEdit: { editingRecord = record },
                             onDelete: { Task { await deleteRecord(record) } }
                         )
-                        .padding(.horizontal, Spacing.xl)
+                        HairlineView()
                     }
                 }
+                .padding(.horizontal, 22)
+                .padding(.top, 24)
 
-                // ── これを使うレシピ ───────────────────────────────────
-                Text("これを使うレシピ")
-                    .font(Typography.smallSemibold)
-                    .foregroundStyle(Color.textLight)
-                    .padding(.horizontal, Spacing.xl)
-                    .padding(.top, Spacing.xl)
-                    .padding(.bottom, Spacing.sm)
+                // ── これを使うレシピ ────────────────────────────────
+                VStack(alignment: .leading, spacing: 4) {
+                    EyebrowText(text: "Use it in")
+                    Text("作れるレシピ")
+                        .font(.custom("HiraMinProN-W6", size: 15))
+                        .foregroundStyle(Color.ink)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 28)
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Spacing.md) {
+                    HStack(spacing: 12) {
                         ForEach(0..<3, id: \.self) { _ in
-                            VStack(alignment: .leading, spacing: 6) {
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(Color.bg)
-                                    .frame(width: 130, height: 80)
+                            VStack(alignment: .leading, spacing: 8) {
+                                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                    .fill(Color.surfaceSunken)
+                                    .frame(width: 130, height: 88)
                                 Text("準備中")
-                                    .font(Typography.captionSemibold)
-                                    .foregroundStyle(Color.textLight)
-                                    .frame(width: 130)
+                                    .font(Typography.bodySerifSm)
+                                    .foregroundStyle(Color.sub)
                             }
                         }
                     }
-                    .padding(.horizontal, Spacing.xl)
-                    .padding(.bottom, Spacing.xs)
+                    .padding(.horizontal, 22)
                 }
+                .padding(.top, 12)
 
-                // ── CTA ───────────────────────────────────────────────
+                // ── CTA ───────────────────────────────────────────
                 Button {
                     showingAddSheet = true
                 } label: {
-                    Text("+ この食材を追加")
-                        .font(Typography.bodySemibold)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(14)
-                        .background(Color.primary)
-                        .cornerRadius(CornerRadius.md)
-                        .shadow(
-                            color: Color.primary.opacity(0.3),
-                            radius: 8, x: 0, y: 4
-                        )
+                    Text("この食材を追加")
                 }
-                .padding(.horizontal, Spacing.xl)
-                .padding(.top, Spacing.xl)
+                .buttonStyle(PrimaryButtonStyle())
+                .padding(.horizontal, 22)
+                .padding(.top, 28)
                 .padding(.bottom, 40)
             }
         }
-        .background(Color.card)
+        .background(Color.bg)
         .sheet(item: $editingRecord) { record in
             EditInventoryRecordView(
                 record: record,
@@ -195,9 +185,9 @@ struct IngredientDetailView: View {
     }
 }
 
-// MARK: - Detail Record Card
+// MARK: - Detail Record Row
 
-struct DetailRecordCard: View {
+private struct DetailRecordRow: View {
     let record: InventoryItem
     let onEdit: () -> Void
     let onDelete: () -> Void
@@ -205,57 +195,37 @@ struct DetailRecordCard: View {
     @State private var showDeleteAlert = false
 
     var body: some View {
-        HStack(spacing: Spacing.md) {
+        HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(record.quantityLabel)
-                    .font(Typography.bodySemibold)
-                    .foregroundStyle(Color.textColor)
+                Text(rowTitle)
+                    .font(.custom("HiraMinProN-W3", size: 15))
+                    .foregroundStyle(Color.ink)
 
-                Text(locationDateText)
-                    .font(Typography.tinyRegular)
-                    .foregroundStyle(Color.textLight)
+                if let dateText = rowDate {
+                    Text(dateText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.sub)
+                }
             }
 
             Spacer()
 
-            HStack(spacing: Spacing.sm) {
+            HStack(spacing: 14) {
                 Button(action: onEdit) {
-                    Text("編集")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.textColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.bg)
-                        .cornerRadius(CornerRadius.xs)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: CornerRadius.xs)
-                                .stroke(Color.border, lineWidth: 1)
-                        )
+                    Image(systemName: "pencil")
+                        .font(.system(size: 16, weight: .light))
+                        .foregroundStyle(Color.ink)
                 }
 
                 Button { showDeleteAlert = true } label: {
-                    Text("削除")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.danger)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .cornerRadius(CornerRadius.xs)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: CornerRadius.xs)
-                                .stroke(Color.danger, lineWidth: 1)
-                        )
+                    Image(systemName: "trash")
+                        .font(.system(size: 16, weight: .light))
+                        .foregroundStyle(Color.clay)
                 }
             }
+            .padding(.top, 2)
         }
-        .padding(14)
-        .background(Color.card)
-        .cornerRadius(CornerRadius.lg)
-        .shadow(
-            color: ShadowStyle.standard.color,
-            radius: ShadowStyle.standard.radius,
-            x: ShadowStyle.standard.x,
-            y: ShadowStyle.standard.y
-        )
+        .padding(.vertical, 18)
         .alert("記録を削除", isPresented: $showDeleteAlert) {
             Button("キャンセル", role: .cancel) {}
             Button("削除", role: .destructive) { onDelete() }
@@ -264,32 +234,19 @@ struct DetailRecordCard: View {
         }
     }
 
-    private var locationDateText: String {
-        let emoji = locationEmoji(record.location ?? "")
+    private var rowTitle: String {
         let loc = record.location ?? ""
-        if let expiry = record.expiresAt, let dateStr = formatDate(expiry) {
-            return "\(emoji) \(loc) · \(dateStr) まで"
-        }
-        return "\(emoji) \(loc)"
+        return "\(record.quantityLabel) · \(loc)"
     }
 
-    private func locationEmoji(_ location: String) -> String {
-        switch location {
-        case "冷蔵庫", "冷蔵": return "❄️"
-        case "冷凍庫", "冷凍": return "🧊"
-        case "野菜室": return "🥕"
-        case "常温": return "🏠"
-        default: return "📦"
-        }
-    }
-
-    private func formatDate(_ dateString: String) -> String? {
-        let inFmt = DateFormatter()
-        inFmt.dateFormat = "yyyy-MM-dd"
-        guard let date = inFmt.date(from: dateString) else { return nil }
-        let outFmt = DateFormatter()
-        outFmt.dateFormat = "yyyy/MM/dd"
-        return outFmt.string(from: date)
+    private var rowDate: String? {
+        guard let expiry = record.expiresAt else { return nil }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        guard let date = fmt.date(from: expiry) else { return nil }
+        let out = DateFormatter()
+        out.dateFormat = "yyyy / MM / dd"
+        return "Expires \(out.string(from: date))"
     }
 }
 

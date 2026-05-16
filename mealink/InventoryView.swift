@@ -1,11 +1,6 @@
-//
-//  InventoryView.swift
-//  mealink
-//
-//  Inventory/fridge screen with filtering and FAB
-//
-
 import SwiftUI
+
+// MARK: - Inventory View
 
 struct InventoryView: View {
     let dataProvider: any DataProvider
@@ -17,110 +12,141 @@ struct InventoryView: View {
     @State private var selectedIngredient: AggregatedInventoryItem?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.lg) {
-                    // Title
-                    Text("冷蔵庫の中身")
-                        .font(Typography.pageTitle)
-                        .foregroundStyle(Color.textColor)
-                        .padding(.top, Spacing.xl)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
 
-                    // Location filter tabs
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: Spacing.sm) {
-                            ForEach(LocationFilter.allCases, id: \.self) { location in
-                                Button {
-                                    activeLocation = location
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Text(location.emoji)
-                                        Text(location.label)
-                                    }
-                                    .font(Typography.smallMedium)
-                                    .padding(.horizontal, Spacing.lg)
-                                    .padding(.vertical, 10)
-                                    .background(activeLocation == location ? Color.primary : Color.card)
-                                    .foregroundStyle(activeLocation == location ? Color.white : Color.textLight)
-                                    .clipShape(Capsule())
-                                }
+                // ── Header ────────────────────────────────────────
+                VStack(alignment: .leading, spacing: 0) {
+                    EyebrowText(text: "Inventory · 在庫")
+
+                    Text("冷蔵庫の\n中身。")
+                        .font(.custom("HiraMinProN-W6", size: 28))
+                        .foregroundStyle(Color.ink)
+                        .lineSpacing(4)
+                        .padding(.top, 8)
+                }
+                .padding(.top, 20)
+                .padding(.horizontal, 22)
+
+                // ── Summary metrics ───────────────────────────────
+                HStack(spacing: 0) {
+                    InventoryMetric(value: filteredItems.count, label: "Items")
+
+                    Rectangle()
+                        .fill(Color.hairline)
+                        .frame(width: 0.5, height: 32)
+                        .padding(.horizontal, 14)
+
+                    InventoryMetric(value: expiringItemsCount, label: "Expiring")
+
+                    Spacer()
+
+                    if expiringItemsCount > 0 {
+                        EyebrowText(text: "\(expiringItemsCount) alerts", color: .ochre)
+                    }
+                }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 16)
+                .overlay(alignment: .top) { HairlineView() }
+                .overlay(alignment: .bottom) { HairlineView() }
+                .padding(.top, 22)
+
+                // ── Filter tabs ───────────────────────────────────
+                HStack(spacing: 0) {
+                    ForEach(LocationFilter.allCases, id: \.self) { location in
+                        let isActive = activeLocation == location
+                        Button {
+                            activeLocation = location
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                Text(location.label)
+                                    .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                                    .foregroundStyle(isActive ? Color.ink : Color.muted)
+                                Text("\(itemCount(for: location))")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(isActive ? Color.sub : Color.muted)
+                            }
+                            .padding(.vertical, 12)
+                            .padding(.trailing, 22)
+                            .overlay(alignment: .bottom) {
+                                Rectangle()
+                                    .fill(isActive ? Color.ink : Color.clear)
+                                    .frame(height: 1.5)
+                                    .offset(y: 0.5)
                             }
                         }
+                        .buttonStyle(.plain)
                     }
+                }
+                .padding(.leading, 22)
+                .overlay(alignment: .bottom) { HairlineView() }
 
-                    // Inventory summary card
-                    if isLoading {
-                        ProgressView()
-                            .frame(maxWidth: .infinity, alignment: .center)
-                    } else if let message = errorMessage {
-                        Text(message)
-                            .foregroundColor(.danger)
-                            .font(Typography.bodyMedium)
-                    } else if filteredItems.isEmpty {
-                        Text("在庫がありません")
-                            .font(Typography.body)
-                            .foregroundStyle(Color.textLight)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.vertical, Spacing.xxxl)
-                    } else {
-                        InventorySummaryCard(
-                            totalCount: filteredItems.count,
-                            expiringCount: expiringItemsCount
-                        )
+                // ── Content ───────────────────────────────────────
+                if isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.top, 60)
+                } else if let message = errorMessage {
+                    Text(message)
+                        .font(Typography.caption)
+                        .foregroundStyle(Color.clay)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 60)
+                        .padding(.horizontal, 22)
+                } else if filteredItems.isEmpty {
+                    Text("在庫がありません")
+                        .font(Typography.bodySerif)
+                        .foregroundStyle(Color.muted)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 60)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(filteredItems.enumerated()), id: \.element.id) { index, item in
+                            Button {
+                                selectedIngredient = item
+                            } label: {
+                                InventoryRowView(item: item, index: index)
+                                    .padding(.horizontal, 22)
+                            }
+                            .buttonStyle(.plain)
 
-                        // Inventory list (aggregated)
-                        VStack(spacing: 10) {
-                            ForEach(filteredItems) { aggregatedItem in
-                                Button {
-                                    selectedIngredient = aggregatedItem
-                                } label: {
-                                    AggregatedInventoryCardView(item: aggregatedItem)
-                                }
+                            if index < filteredItems.count - 1 {
+                                HairlineView()
+                                    .padding(.leading, 22)
                             }
                         }
                     }
                 }
-                .padding(.horizontal, Spacing.lg)
-                .padding(.bottom, 80) // Space for tab bar
             }
-            .background(Color.bg)
-            .refreshable {
-                await load()
-            }
-            .task { await load() }
-            .sheet(item: $selectedIngredient) { ingredient in
-                IngredientDetailView(ingredient: ingredient, dataProvider: dataProvider)
-                    .presentationDragIndicator(.hidden)
-            }
-            .onChange(of: selectedIngredient) { oldValue, newValue in
-                // When sheet is dismissed (newValue becomes nil), refresh the list
-                if oldValue != nil && newValue == nil {
-                    Task {
-                        await load()
-                    }
-                }
+            .padding(.bottom, 80)
+        }
+        .background(Color.bg)
+        .refreshable { await load() }
+        .task { await load() }
+        .sheet(item: $selectedIngredient) { ingredient in
+            IngredientDetailView(ingredient: ingredient, dataProvider: dataProvider)
+                .presentationDragIndicator(.hidden)
+        }
+        .onChange(of: selectedIngredient) { oldValue, newValue in
+            if oldValue != nil && newValue == nil {
+                Task { await load() }
             }
         }
     }
 
+    // MARK: - Computed
+
     private var filteredItems: [AggregatedInventoryItem] {
-        if activeLocation == .all {
-            return aggregatedItems
-        } else {
-            return aggregatedItems.filter { aggregatedItem in
-                // Filter based on any record matching the location
-                aggregatedItem.records.contains { record in
-                    let location = record.location ?? ""
-                    switch activeLocation {
-                    case .fridge:
-                        return location == "冷蔵"
-                    case .freezer:
-                        return location == "冷凍"
-                    case .pantry:
-                        return location == "常温"
-                    case .all:
-                        return true
-                    }
+        guard activeLocation != .all else { return aggregatedItems }
+        return aggregatedItems.filter { item in
+            item.records.contains { record in
+                let loc = record.location ?? ""
+                switch activeLocation {
+                case .fridge:  return loc == "冷蔵"
+                case .freezer: return loc == "冷凍"
+                case .pantry:  return loc == "常温"
+                case .all:     return true
                 }
             }
         }
@@ -130,43 +156,34 @@ struct InventoryView: View {
         filteredItems.filter { $0.alert }.count
     }
 
-    // private func load() async {
-    //     isLoading = true
-    //     errorMessage = nil
-    //     do {
-    //         print("📦 [InventoryView] Fetching aggregated inventory...")
-    //         aggregatedItems = try await dataProvider.fetchAggregatedInventory()
-    //         print("✅ [InventoryView] Successfully loaded \(aggregatedItems.count) aggregated items")
-    //         isLoading = false
-    //     } catch {
-    //         print("❌ [InventoryView] Failed to fetch inventory: \(error)")
-    //         print("❌ [InventoryView] Error details: \(error.localizedDescription)")
-    //         errorMessage = "在庫の取得に失敗しました。\n\(error.localizedDescription)"
-    //         isLoading = false
-    //     }
-    // }
+    private func itemCount(for location: LocationFilter) -> Int {
+        guard location != .all else { return aggregatedItems.count }
+        return aggregatedItems.filter { item in
+            item.records.contains { record in
+                let loc = record.location ?? ""
+                switch location {
+                case .fridge:  return loc == "冷蔵"
+                case .freezer: return loc == "冷凍"
+                case .pantry:  return loc == "常温"
+                case .all:     return true
+                }
+            }
+        }.count
+    }
+
+    // MARK: - Data
+
     @MainActor
     private func load() async {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
-
         do {
-            print("📦 [InventoryView] Fetching aggregated inventory...")
             let items = try await dataProvider.fetchAggregatedInventory()
-
-            // ここでキャンセルされてたら何もしない
             guard !Task.isCancelled else { return }
-
             aggregatedItems = items
-            print("✅ [InventoryView] Successfully loaded \(items.count) aggregated items")
         } catch {
-            if isCancellation(error) {
-                // refreshable / task / onChange の競合で起きる「正常なキャンセル」なので無視
-                print("⚪️ [InventoryView] Load cancelled (normal)")
-                return
-            }
-            print("❌ [InventoryView] Failed to fetch inventory:", error)
+            if isCancellation(error) { return }
             errorMessage = "在庫の取得に失敗しました。\n\(error.localizedDescription)"
         }
     }
@@ -177,135 +194,107 @@ struct InventoryView: View {
         let nsError = error as NSError
         return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
-
 }
 
 // MARK: - Location Filter
 
 enum LocationFilter: String, CaseIterable {
-    case all = "すべて"
-    case fridge = "冷蔵"
+    case all     = "All"
+    case fridge  = "冷蔵"
     case freezer = "冷凍"
-    case pantry = "常温"
+    case pantry  = "常温"
 
-    var label: String {
-        return self.rawValue
-    }
-
-    var emoji: String {
-        switch self {
-        case .all: return "🦴"
-        case .fridge: return "❄️"
-        case .freezer: return "🧊"
-        case .pantry: return "🏠"
-        }
-    }
+    var label: String { rawValue }
 }
 
-// MARK: - Inventory Summary Card
+// MARK: - Inventory Row
 
-struct InventorySummaryCard: View {
-    let totalCount: Int
-    let expiringCount: Int
-
-    var body: some View {
-        HStack(spacing: Spacing.xxl) {
-            VStack(spacing: Spacing.xs) {
-                Text("\(totalCount)")
-                    .font(Typography.summaryNumber)
-                    .foregroundStyle(Color.textColor)
-                Text("アイテム")
-                    .font(Typography.caption)
-                    .foregroundStyle(Color.textLight)
-            }
-            .frame(maxWidth: .infinity)
-
-            Rectangle()
-                .fill(Color.border)
-                .frame(width: 1, height: 40)
-
-            VStack(spacing: Spacing.xs) {
-                Text("\(expiringCount)")
-                    .font(Typography.summaryNumber)
-                    .foregroundStyle(Color.warning)
-                Text("期限間近")
-                    .font(Typography.caption)
-                    .foregroundStyle(Color.textLight)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .padding(Spacing.lg)
-        .background(Color.card)
-        .cornerRadius(CornerRadius.xl)
-        .shadow(
-            color: ShadowStyle.elevated.color,
-            radius: ShadowStyle.elevated.radius,
-            x: ShadowStyle.elevated.x,
-            y: ShadowStyle.elevated.y
-        )
-    }
-}
-
-// MARK: - Aggregated Inventory Card View
-
-struct AggregatedInventoryCardView: View {
+private struct InventoryRowView: View {
     let item: AggregatedInventoryItem
+    let index: Int
 
     var body: some View {
-        HStack(spacing: Spacing.md) {
-            Text(item.emoji)
-                .font(.system(size: 26))
-                .frame(width: 50, height: 50)
-                .background(Color.bg)
-                .cornerRadius(CornerRadius.md)
+        HStack(spacing: 16) {
+            // Index number
+            Text(String(format: "%02d", index + 1))
+                .font(.custom("HiraMinProN-W6", size: 22))
+                .foregroundStyle(Color.muted)
+                .frame(width: 28, alignment: .leading)
+                .kerning(-0.4)
 
+            // Name + meta
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: Spacing.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(item.name)
-                        .font(Typography.bodySemibold)
-                        .foregroundStyle(Color.textColor)
+                        .font(.custom("HiraMinProN-W3", size: 16))
+                        .foregroundStyle(Color.ink)
+
+                    Text(item.category.uppercased())
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.muted)
+                        .tracking(0.4)
 
                     if item.recordCount > 1 {
-                        Text("\(item.recordCount)箇所")
-                            .font(Typography.tiny)
-                            .foregroundStyle(Color.textLight)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Color.bg)
-                            .cornerRadius(4)
-                    }
-
-                    if item.alert {
-                        Text("⚠️")
-                            .font(.system(size: 12))
+                        Text("· \(item.recordCount) spots")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color.muted)
                     }
                 }
 
-                Text("\(QuantityFormatter.format(item.totalQuantity))\(item.unit)")
-                    .font(Typography.small)
-                    .foregroundStyle(Color.textLight)
+                HStack(spacing: 10) {
+                    HStack(spacing: 3) {
+                        Text(QuantityFormatter.format(item.totalQuantity))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.ink)
+                        Text(item.unit)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.sub)
+                    }
 
-                if let expiry = item.earliestExpiry {
-                    Text("期限: \(ExpiryDateFormatter.formatExpiry(expiry))")
-                        .font(Typography.tinyRegular)
-                        .foregroundStyle(item.alert ? Color.warning : Color.textLight)
+                    Text("·")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.hairlineStrong)
+
+                    if let expiry = item.earliestExpiry {
+                        Text(ExpiryDateFormatter.formatExpiry(expiry))
+                            .font(.system(size: 11, weight: item.alert ? .semibold : .regular))
+                            .foregroundStyle(item.alert ? Color.ochre : Color.sub)
+                    } else {
+                        Text("—")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.sub)
+                    }
                 }
             }
 
             Spacer()
 
-            Text("›")
-                .font(.system(size: 16))
-                .foregroundStyle(Color.textLight)
+            if item.alert {
+                Circle()
+                    .fill(Color.ochre)
+                    .frame(width: 6, height: 6)
+            }
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .light))
+                .foregroundStyle(Color.muted)
         }
-        .padding(Spacing.md)
-        .background(Color.card)
-        .cornerRadius(CornerRadius.lg)
-        .shadow(
-            color: ShadowStyle.standard.color,
-            radius: ShadowStyle.standard.radius,
-            x: ShadowStyle.standard.x,
-            y: ShadowStyle.standard.y
-        )
+        .padding(.vertical, 18)
+    }
+}
+
+// MARK: - Inventory Metric
+
+private struct InventoryMetric: View {
+    let value: Int
+    let label: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(value)")
+                .font(.custom("HiraMinProN-W6", size: 28))
+                .foregroundStyle(Color.ink)
+            EyebrowText(text: label)
+        }
     }
 }

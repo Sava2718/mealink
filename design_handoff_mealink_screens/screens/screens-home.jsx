@@ -1,59 +1,53 @@
-// Auth flow + Home tab screens
+// Auth + Home (Editorial Calm v2)
 
 function AuthScreen({ sent = false }) {
   return (
-    <PhoneScreen bg="#FFF8F4">
-      <div style={{ padding: '60px 28px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%' }}>
-        {/* Logo */}
-        <div style={{
-          width: 76, height: 76, borderRadius: 22,
-          background: `linear-gradient(135deg, ${ML.primary}, ${ML.primaryDark})`,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 38, marginBottom: 20,
-          boxShadow: `0 12px 28px ${ML.primary}40`,
-        }}>🍳</div>
-        <div style={{ fontSize: 28, fontWeight: 800, color: ML.text, letterSpacing: 2 }}>MEALINK</div>
-        <div style={{ fontSize: 13, color: ML.textLight, marginTop: 6, textAlign: 'center', lineHeight: 1.6 }}>
-          冷蔵庫から、今日の献立まで。<br/>食生活、最適化。
+    <PhoneScreen bg={ML.bg}>
+      <div style={{ padding: '60px 32px 0', height: '100%', display: 'flex', flexDirection: 'column' }}>
+        {/* Wordmark — no logo, type-driven */}
+        <div>
+          <Eyebrow>Magic Link</Eyebrow>
+          <div style={{
+            fontFamily: FONT_SERIF, fontSize: 44, fontWeight: 500,
+            letterSpacing: '0.04em', color: ML.ink, marginTop: 12, lineHeight: 1,
+          }}>MEALINK</div>
+          <div style={{ marginTop: 10, fontSize: 12, color: ML.sub, lineHeight: 1.8, fontFamily: FONT_SERIF }}>
+            冷蔵庫から、今日の献立まで。<br/>
+            食生活を、もう少しだけ丁寧に。
+          </div>
         </div>
 
+        <div style={{ flex: 1 }} />
+
         {!sent ? (
-          <>
-            <div style={{ width: '100%', marginTop: 48 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: ML.text, marginBottom: 8 }}>メールアドレス</div>
-              <div style={{
-                background: ML.card, border: `1px solid ${ML.border}`,
-                borderRadius: 12, padding: '14px 16px',
-                fontSize: 15, color: ML.text,
-              }}>you@example.com</div>
+          <div style={{ marginBottom: 60 }}>
+            <Eyebrow>Email address</Eyebrow>
+            <div style={{
+              marginTop: 8, borderBottom: `0.5px solid ${ML.ink}`,
+              padding: '10px 0', fontSize: 16, color: ML.ink, fontFamily: FONT_SANS,
+            }}>you@example.com</div>
+            <div style={{ marginTop: 28 }}>
+              <ButtonPrimary>ログインリンクを送る</ButtonPrimary>
             </div>
-            <button style={{
-              marginTop: 16, width: '100%', padding: '15px 0',
-              background: ML.primary, color: '#fff', border: 'none',
-              borderRadius: 12, fontSize: 15, fontWeight: 700,
-              boxShadow: `0 8px 20px ${ML.primary}50`,
-            }}>ログインリンクを送る</button>
-            <div style={{ fontSize: 11, color: ML.textLight, marginTop: 16, textAlign: 'center', lineHeight: 1.6 }}>
-              パスワード不要・Magic Link 認証<br/>
+            <div style={{ marginTop: 16, fontSize: 11, color: ML.muted, lineHeight: 1.7, fontFamily: FONT_SANS }}>
+              パスワード不要 · Magic Link 認証<br/>
               続行することで利用規約に同意します
             </div>
-          </>
+          </div>
         ) : (
-          <div style={{ marginTop: 48, width: '100%', textAlign: 'center' }}>
-            <div style={{
-              width: 64, height: 64, margin: '0 auto', borderRadius: 32,
-              background: ML.successBg, color: ML.success,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 30,
-            }}>✓</div>
-            <div style={{ fontSize: 18, fontWeight: 700, marginTop: 16 }}>メールを確認してください</div>
-            <div style={{ fontSize: 13, color: ML.textLight, marginTop: 8, lineHeight: 1.7 }}>
-              you@example.com に<br/>ログインリンクを送りました。
+          <div style={{ marginBottom: 60 }}>
+            <Eyebrow>Sent</Eyebrow>
+            <Display size={26} style={{ marginTop: 8 }}>メールを確認してください</Display>
+            <div style={{ marginTop: 12, fontSize: 13, color: ML.sub, lineHeight: 1.8, fontFamily: FONT_SERIF }}>
+              you@example.com に<br/>
+              ログインリンクを送りました。
             </div>
             <div style={{
-              marginTop: 24, padding: 14, background: ML.primaryLight,
-              borderRadius: 10, fontSize: 12, color: ML.primaryDark, fontWeight: 600,
-            }}>📬 リンクをタップでログイン</div>
+              marginTop: 28, padding: '16px 18px',
+              border: `0.5px solid ${ML.ink}`, borderRadius: 4,
+              fontSize: 12, color: ML.ink, fontFamily: FONT_SANS,
+              letterSpacing: 0.5,
+            }}>↗ メール内のリンクをタップ</div>
           </div>
         )}
       </div>
@@ -62,242 +56,277 @@ function AuthScreen({ sent = false }) {
 }
 
 // ────────────────────────────────────────────────────────────
-// HOME — empty state
+function HomeHeader() {
+  return (
+    <div style={{ padding: '20px 22px 20px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div>
+          <Eyebrow>5月16日 (金)</Eyebrow>
+          <Display size={28} style={{ marginTop: 8 }}>今日の<br/>夜ごはん。</Display>
+        </div>
+        <div style={{
+          fontFamily: FONT_SERIF, fontSize: 32, fontWeight: 500,
+          color: ML.ink, opacity: 0.3, letterSpacing: '-0.02em',
+        }}>16</div>
+      </div>
+    </div>
+  );
+}
+
 function HomeEmpty() {
   return (
     <PhoneScreen tab="home">
-      <div style={{ padding: '18px 16px 24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
-          <div>
-            <div style={{ fontSize: 13, color: ML.textLight }}>おはよう 👋</div>
-            <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>今日の夜ごはん</div>
-          </div>
-          <div style={{
-            background: ML.primaryLight, color: ML.primary,
-            fontSize: 12, fontWeight: 600,
-            padding: '6px 12px', borderRadius: 999,
-          }}>5月16日(金)</div>
+      <HomeHeader />
+      <Hairline />
+
+      <div style={{ padding: '40px 22px 36px', textAlign: 'center' }}>
+        <Eyebrow>Tonight's plan</Eyebrow>
+        <div style={{
+          fontFamily: FONT_SERIF, fontSize: 18, color: ML.sub,
+          marginTop: 14, lineHeight: 1.7,
+        }}>まだ決まっていません</div>
+        <div style={{ marginTop: 22 }}>
+          <ButtonPrimary full={false}>献立を探す</ButtonPrimary>
         </div>
+      </div>
 
-        <Card style={{ padding: 32, textAlign: 'center' }}>
-          <div style={{ fontSize: 56 }}>🍽️</div>
-          <div style={{ fontSize: 14, color: ML.textLight, marginTop: 12 }}>
-            今日の献立がまだ決まっていません
-          </div>
-          <button style={{
-            marginTop: 20, padding: '12px 28px',
-            background: ML.primary, color: '#fff', border: 'none',
-            borderRadius: 12, fontSize: 14, fontWeight: 700,
-            boxShadow: `0 6px 16px ${ML.primary}40`,
-          }}>献立を探す</button>
-        </Card>
+      <Hairline />
 
-        <div style={{ marginTop: 24 }}>
-          <Section title="今ある食材で作れる" action="もっと見る">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {[
-                { name: '鶏ももの照り焼き', time: 25, tone: 'warm' },
-                { name: '豚バラと白菜の蒸し煮', time: 30, tone: 'green' },
-                { name: '卵とトマトの炒め物', time: 15, tone: 'sand' },
-              ].map((r, i) => (
-                <Card key={i} pad={10} style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                  <ImgPlaceholder w={64} h={64} radius={10} tone={r.tone} label="" />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 14, fontWeight: 600 }}>{r.name}</div>
-                    <div style={{ fontSize: 11, color: ML.textLight, marginTop: 4, display: 'flex', gap: 10 }}>
-                      <span>⏱ {r.time}分</span>
-                      <span style={{ color: ML.success, fontWeight: 600 }}>✓ 作れる</span>
-                    </div>
+      {/* Suggestions */}
+      <div style={{ padding: '24px 22px 0' }}>
+        <SectionHead eyebrow="From your fridge" title="今ある食材で作れる" action="View all" />
+        <div>
+          {[
+            { name: '鶏ももの照り焼き', time: 25, tone: 'warm', cat: '主菜' },
+            { name: '豚バラと白菜の蒸し煮', time: 30, tone: 'sage', cat: '主菜' },
+            { name: '卵とトマトの炒め物', time: 15, tone: 'rose', cat: '副菜' },
+          ].map((r, i, arr) => (
+            <div key={i}>
+              <div style={{ display: 'flex', gap: 16, alignItems: 'center', padding: '14px 0' }}>
+                <ImgPlaceholder w={72} h={72} radius={4} tone={r.tone} label="" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Eyebrow>{r.cat}</Eyebrow>
+                  <div style={{ fontFamily: FONT_SERIF, fontSize: 16, color: ML.ink, marginTop: 4 }}>{r.name}</div>
+                  <div style={{ display: 'flex', gap: 14, marginTop: 6, fontSize: 11, color: ML.sub, fontFamily: FONT_NUM, letterSpacing: 0.3 }}>
+                    <span>{r.time} min</span>
+                    <span>·</span>
+                    <span style={{ color: ML.sage }}>○ 作れる</span>
                   </div>
-                  <div style={{
-                    width: 28, height: 28, borderRadius: 14,
-                    background: ML.primary, color: '#fff',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 16, fontWeight: 400,
-                  }}>+</div>
-                </Card>
-              ))}
+                </div>
+                <Icon name="plus" size={20} color={ML.ink} stroke={1.4} />
+              </div>
+              {i < arr.length - 1 && <Hairline />}
             </div>
-          </Section>
+          ))}
         </div>
+      </div>
 
-        <div style={{ marginTop: 20 }}>
-          <Card style={{ background: '#FFF7E6', border: `1px solid #FFE0B2`, display: 'flex', gap: 12, alignItems: 'center' }}>
-            <div style={{ fontSize: 26 }}>⚠️</div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#D84315' }}>賞味期限が近い食材</div>
-              <div style={{ fontSize: 11, color: '#6D4C41', marginTop: 2 }}>牛乳があと2日で期限切れです</div>
-            </div>
-            <button style={{
-              padding: '6px 12px', background: '#F57C00', color: '#fff',
-              border: 'none', borderRadius: 8, fontSize: 11, fontWeight: 700,
-            }}>確認</button>
-          </Card>
+      {/* Alert */}
+      <div style={{ padding: '28px 22px 32px' }}>
+        <div style={{
+          border: `0.5px solid ${ML.ochre}`, padding: '14px 16px', borderRadius: 4,
+          display: 'flex', gap: 14, alignItems: 'center',
+        }}>
+          <Icon name="alert" size={18} color={ML.ochre} stroke={1.4} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Eyebrow color={ML.ochre}>2 days left</Eyebrow>
+            <div style={{ fontSize: 13, color: ML.ink, marginTop: 3, fontFamily: FONT_SANS }}>牛乳の賞味期限が近づいています</div>
+          </div>
+          <Icon name="chev" size={16} color={ML.ochre} stroke={1.4} />
         </div>
       </div>
     </PhoneScreen>
   );
 }
 
-// HOME — with planned menu
+// HOME — planned
 function HomePlanned() {
   return (
     <PhoneScreen tab="home">
-      <div style={{ padding: '18px 16px 24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
-          <div>
-            <div style={{ fontSize: 13, color: ML.textLight }}>おはよう 👋</div>
-            <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>今日の夜ごはん</div>
-          </div>
+      <HomeHeader />
+      <Hairline />
+
+      {/* Main dish — editorial */}
+      <div style={{ padding: '22px 22px 0' }}>
+        <Eyebrow>Main · 主菜</Eyebrow>
+        <div style={{ marginTop: 10 }}>
+          <ImgPlaceholder h={200} radius={4} tone="warm" label="鶏ももの照り焼き / photo" />
+        </div>
+        <div style={{ marginTop: 14 }}>
+          <Display size={22}>鶏ももの<br/>照り焼き</Display>
           <div style={{
-            background: ML.primaryLight, color: ML.primary,
-            fontSize: 12, fontWeight: 600,
-            padding: '6px 12px', borderRadius: 999,
-          }}>5月16日(金)</div>
-        </div>
-
-        {/* Main menu card */}
-        <Card pad={14}>
-          <ImgPlaceholder h={150} tone="warm" label="鶏ももの照り焼き" />
-          <div style={{ marginTop: 12 }}>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>鶏ももの照り焼き</div>
-            <div style={{ display: 'flex', gap: 14, marginTop: 8, fontSize: 12, color: ML.textLight, alignItems: 'center' }}>
-              <span>⏱ 25分</span>
-              <span>👥 2人分</span>
-              <span style={{
-                background: ML.successBg, color: ML.success,
-                padding: '3px 10px', borderRadius: 999, fontWeight: 700, fontSize: 11,
-              }}>✓ 作れる</span>
-            </div>
-            <button style={{
-              marginTop: 12, width: '100%', padding: '10px 0',
-              background: '#E8F5E9', color: ML.success, border: 'none',
-              borderRadius: 10, fontSize: 13, fontWeight: 700,
-            }}>✓ 記録する</button>
+            display: 'flex', gap: 18, marginTop: 12,
+            fontFamily: FONT_NUM, fontSize: 12, color: ML.sub, letterSpacing: 0.3,
+          }}>
+            <span>25 min</span>
+            <span style={{ color: ML.hairlineStrong }}>|</span>
+            <span>2 servings</span>
+            <span style={{ color: ML.hairlineStrong }}>|</span>
+            <span style={{ color: ML.sage, fontWeight: 600 }}>○ READY</span>
           </div>
-        </Card>
-
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <button style={{ flex: 1, padding: '10px 0', background: 'transparent', border: `1px solid ${ML.border}`, borderRadius: 10, fontSize: 13, fontWeight: 600, color: ML.text }}>変更</button>
-          <button style={{ flex: 1, padding: '10px 0', background: 'transparent', border: `1px solid ${ML.danger}`, borderRadius: 10, fontSize: 13, fontWeight: 600, color: ML.danger }}>削除</button>
         </div>
+        <div style={{ marginTop: 18 }}>
+          <ButtonPrimary>食べたことを記録する</ButtonPrimary>
+        </div>
+      </div>
 
-        {/* Second dish */}
-        <Card pad={10} style={{ marginTop: 12, display: 'flex', gap: 12, alignItems: 'center' }}>
-          <ImgPlaceholder w={70} h={70} radius={10} tone="green" label="" />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>ほうれん草のおひたし</div>
-            <div style={{ fontSize: 11, color: ML.textLight, marginTop: 4 }}>⏱ 10分 · 副菜</div>
-          </div>
-          <div style={{ fontSize: 18, color: ML.textLight }}>›</div>
-        </Card>
-
-        {/* Add another */}
+      {/* Side dish — swipe-revealed state */}
+      <div style={{ padding: '32px 22px 0' }}>
+        <Eyebrow>Side · 副菜</Eyebrow>
+      </div>
+      <div style={{ position: 'relative', height: 88, margin: '12px 0 0' }}>
+        {/* underlying delete */}
         <div style={{
-          marginTop: 10, padding: 14, textAlign: 'center',
-          border: `2px dashed ${ML.border}`, borderRadius: 12,
-          color: ML.textLight, fontSize: 13, fontWeight: 600,
-        }}>+ もう一品追加する</div>
-
-        {/* Nutrition preview */}
-        <div style={{ marginTop: 20 }}>
-          <Section title="この献立の栄養">
-            <Card>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <div style={{ fontSize: 11, color: ML.textLight }}>本日推定スコア</div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: ML.success }}>72点</div>
-              </div>
-              {[
-                ['タンパク質', 0.8, ML.success],
-                ['脂質', 0.55, ML.warning],
-                ['炭水化物', 0.7, ML.success],
-                ['食物繊維', 0.35, ML.danger],
-              ].map(([n, v, c], i) => (
-                <div key={i} style={{ marginBottom: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 3 }}>
-                    <span>{n}</span><span style={{ fontWeight: 600 }}>{Math.round(v*100)}%</span>
-                  </div>
-                  <div style={{ height: 6, background: ML.border, borderRadius: 3, overflow: 'hidden' }}>
-                    <div style={{ width: `${v*100}%`, height: '100%', background: c, borderRadius: 3 }} />
-                  </div>
-                </div>
-              ))}
-            </Card>
-          </Section>
+          position: 'absolute', inset: '0 0 0 0',
+          background: ML.clay, display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
+          paddingRight: 32,
+        }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', color: ML.bg, gap: 4 }}>
+            <Icon name="trash" size={18} color={ML.bg} stroke={1.4} />
+            <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: 1, textTransform: 'uppercase' }}>削除</span>
+          </div>
         </div>
+        {/* card on top */}
+        <div style={{
+          position: 'absolute', inset: 0, background: ML.bg,
+          padding: '14px 22px', display: 'flex', gap: 14, alignItems: 'center',
+          transform: 'translateX(-80px)', borderTop: `0.5px solid ${ML.hairline}`, borderBottom: `0.5px solid ${ML.hairline}`,
+        }}>
+          <ImgPlaceholder w={60} h={60} radius={4} tone="sage" label="" />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontFamily: FONT_SERIF, fontSize: 15, color: ML.ink }}>ほうれん草のおひたし</div>
+            <div style={{ fontFamily: FONT_NUM, fontSize: 11, color: ML.sub, marginTop: 4, letterSpacing: 0.3 }}>10 min · 副菜</div>
+          </div>
+          <Icon name="chev" size={16} color={ML.muted} stroke={1.4} />
+        </div>
+      </div>
+
+      {/* Add another */}
+      <div style={{ padding: '24px 22px 0' }}>
+        <div style={{
+          padding: '16px 0', borderTop: `0.5px dashed ${ML.hairlineStrong}`,
+          borderBottom: `0.5px dashed ${ML.hairlineStrong}`,
+          textAlign: 'center', fontSize: 12, color: ML.sub,
+          fontFamily: FONT_SANS, letterSpacing: 0.5,
+          display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8,
+        }}>
+          <Icon name="plus" size={14} color={ML.sub} stroke={1.4} />
+          もう一品追加する
+        </div>
+      </div>
+
+      {/* Nutrition summary */}
+      <div style={{ padding: '32px 22px 36px' }}>
+        <SectionHead eyebrow="Nutrition" title="この献立の栄養" />
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, marginBottom: 18 }}>
+          <Metric value="72" label="Score / 100" />
+          <div style={{ flex: 1 }} />
+          <Eyebrow color={ML.sage}>○ Balanced</Eyebrow>
+        </div>
+        {[
+          ['Protein', 0.80, 'タンパク質'],
+          ['Fat', 0.55, '脂質'],
+          ['Carbs', 0.70, '炭水化物'],
+          ['Fiber', 0.35, '食物繊維'],
+        ].map(([en, v, jp], i) => (
+          <div key={i} style={{ marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                <span style={{ fontFamily: FONT_SANS, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase', color: ML.muted, fontWeight: 600 }}>{en}</span>
+                <span style={{ fontFamily: FONT_SERIF, fontSize: 13, color: ML.ink }}>{jp}</span>
+              </div>
+              <span style={{ fontFamily: FONT_NUM, fontSize: 12, color: ML.ink, fontWeight: 500 }}>{Math.round(v*100)}%</span>
+            </div>
+            <div style={{ height: 1, background: ML.hairline, position: 'relative' }}>
+              <div style={{ position: 'absolute', left: 0, top: -0.5, height: 2, width: `${v*100}%`, background: ML.ink }} />
+            </div>
+          </div>
+        ))}
       </div>
     </PhoneScreen>
   );
 }
 
 // ────────────────────────────────────────────────────────────
-// Add Recipe — full screen sheet
+// Add Recipe — sheet
 function AddRecipeScreen() {
   const recipes = [
-    { name: '鶏ももの照り焼き', t: 25, can: true, tone: 'warm' },
-    { name: '豚バラ白菜', t: 30, can: true, tone: 'green' },
-    { name: '麻婆豆腐', t: 20, can: false, miss: 2, tone: 'sand' },
-    { name: '卵チャーハン', t: 15, can: true, tone: 'sky' },
-    { name: 'カレーライス', t: 45, can: false, miss: 3, tone: 'warm' },
-    { name: '味噌汁', t: 10, can: true, tone: 'mint' },
+    { name: '鶏ももの照り焼き', t: 25, can: true, tone: 'warm', cat: '主菜' },
+    { name: '豚バラ白菜', t: 30, can: true, tone: 'sage', cat: '主菜' },
+    { name: '麻婆豆腐', t: 20, can: false, miss: 2, tone: 'rose', cat: '主菜' },
+    { name: '卵チャーハン', t: 15, can: true, tone: 'sky', cat: 'ごはん' },
+    { name: 'カレーライス', t: 45, can: false, miss: 3, tone: 'warm', cat: 'ごはん' },
+    { name: '味噌汁', t: 10, can: true, tone: 'sand', cat: '汁物' },
   ];
   return (
     <PhoneScreen bg={ML.bg}>
       {/* Sheet header */}
-      <div style={{ padding: '8px 16px 12px', display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div style={{ fontSize: 22, color: ML.text }}>‹</div>
-        <div style={{ fontSize: 17, fontWeight: 700, flex: 1, textAlign: 'center', marginRight: 22 }}>レシピを選ぶ</div>
+      <div style={{ padding: '10px 22px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Icon name="close" size={20} color={ML.ink} stroke={1.4} />
+        <Eyebrow>Browse · 12 recipes</Eyebrow>
+        <div style={{ width: 20 }} />
       </div>
 
-      <div style={{ padding: '0 16px 24px' }}>
-        {/* Search */}
+      <Hairline />
+
+      <div style={{ padding: '20px 22px 0' }}>
+        <Display size={26}>レシピを<br/>選ぶ。</Display>
+
+        {/* Search underline */}
         <div style={{
-          background: ML.card, borderRadius: 12, padding: '12px 16px',
-          display: 'flex', gap: 10, alignItems: 'center',
-          border: `1px solid ${ML.border}`,
+          marginTop: 22, paddingBottom: 10, borderBottom: `0.5px solid ${ML.ink}`,
+          display: 'flex', alignItems: 'center', gap: 10,
         }}>
-          <span style={{ color: ML.textLight }}>🔍</span>
-          <span style={{ color: ML.textLight, fontSize: 14 }}>レシピ検索...</span>
+          <Icon name="search" size={16} color={ML.ink} stroke={1.4} />
+          <span style={{ fontSize: 13, color: ML.muted }}>レシピを検索...</span>
         </div>
 
-        {/* Category chips */}
-        <div style={{ display: 'flex', gap: 8, marginTop: 14, overflowX: 'auto' }}>
-          {['すべて', '主菜', '副菜', '汁物', 'ごはん', '麺類'].map((c, i) => (
-            <Chip key={i} active={i === 0}>{c}</Chip>
+        {/* Categories — text only, underlined for active */}
+        <div style={{ display: 'flex', gap: 18, marginTop: 20, overflowX: 'auto', paddingBottom: 4 }}>
+          {[
+            { l: 'すべて', a: true },
+            { l: '主菜' }, { l: '副菜' }, { l: '汁物' }, { l: 'ごはん' }, { l: '麺類' },
+          ].map((c, i) => (
+            <div key={i} style={{
+              fontSize: 13, color: c.a ? ML.ink : ML.muted,
+              fontWeight: c.a ? 600 : 400,
+              paddingBottom: 4,
+              borderBottom: c.a ? `1.5px solid ${ML.ink}` : '1.5px solid transparent',
+              whiteSpace: 'nowrap',
+            }}>{c.l}</div>
           ))}
         </div>
 
-        {/* Filter bar */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 12 }}>
-          <span style={{ fontSize: 12, color: ML.textLight }}>{recipes.length}件</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 12, color: ML.textLight }}>作れるものだけ</span>
-            <div style={{
-              width: 36, height: 22, borderRadius: 11,
-              background: ML.border, position: 'relative',
-            }}>
-              <div style={{ position: 'absolute', top: 2, left: 2, width: 18, height: 18, borderRadius: 9, background: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.2)' }} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, marginBottom: 16 }}>
+          <Eyebrow>{recipes.length} results</Eyebrow>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: ML.sub }}>
+            作れるものだけ
+            <div style={{ width: 30, height: 18, borderRadius: 9, background: ML.muted, position: 'relative' }}>
+              <div style={{ position: 'absolute', top: 2, left: 2, width: 14, height: 14, borderRadius: 7, background: ML.bg }} />
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          {recipes.map((r, i) => (
-            <Card key={i} pad={8}>
-              <ImgPlaceholder h={90} radius={8} tone={r.tone} label="" />
-              <div style={{ fontSize: 13, fontWeight: 600, marginTop: 8 }}>{r.name}</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                <span style={{ fontSize: 11, color: ML.textLight }}>⏱ {r.t}分</span>
+      {/* Grid */}
+      <div style={{ padding: '0 22px 32px', display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 14, rowGap: 24 }}>
+        {recipes.map((r, i) => (
+          <div key={i}>
+            <ImgPlaceholder h={130} radius={4} tone={r.tone} label="" />
+            <div style={{ marginTop: 8 }}>
+              <Eyebrow>{r.cat}</Eyebrow>
+              <div style={{ fontFamily: FONT_SERIF, fontSize: 14, color: ML.ink, marginTop: 4, lineHeight: 1.35 }}>{r.name}</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+                <span style={{ fontFamily: FONT_NUM, fontSize: 11, color: ML.sub, letterSpacing: 0.3 }}>{r.t} min</span>
                 {r.can ? (
-                  <span style={{ fontSize: 10, fontWeight: 700, color: ML.success, background: ML.successBg, padding: '2px 6px', borderRadius: 6 }}>✓</span>
+                  <span style={{ fontFamily: FONT_SANS, fontSize: 9, color: ML.sage, fontWeight: 600, letterSpacing: 1, textTransform: 'uppercase' }}>○ Ready</span>
                 ) : (
-                  <span style={{ fontSize: 10, fontWeight: 700, color: '#F57C00', background: '#FFE0B2', padding: '2px 6px', borderRadius: 6 }}>不足{r.miss}</span>
+                  <span style={{ fontFamily: FONT_SANS, fontSize: 9, color: ML.ochre, fontWeight: 600, letterSpacing: 1, textTransform: 'uppercase' }}>− {r.miss} items</span>
                 )}
               </div>
-            </Card>
-          ))}
-        </div>
+            </div>
+          </div>
+        ))}
       </div>
     </PhoneScreen>
   );

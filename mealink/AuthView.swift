@@ -8,53 +8,41 @@ struct AuthView: View {
 
     var body: some View {
         ZStack {
-            Color(hex: "#FFF8F4").ignoresSafeArea()
+            Color.bg.ignoresSafeArea()
 
-            ScrollView {
-                VStack(spacing: 0) {
-                    Spacer().frame(height: 60)
+            VStack(alignment: .leading, spacing: 0) {
 
-                    // ── Logo ──────────────────────────────────────────
-                    ZStack {
-                        LinearGradient(
-                            colors: [Color.primary, Color.primaryDark],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        Text("🍳")
-                            .font(.system(size: 38))
-                    }
-                    .frame(width: 76, height: 76)
-                    .clipShape(RoundedRectangle(cornerRadius: 22))
-                    .shadow(color: Color.primary.opacity(0.25), radius: 14, x: 0, y: 6)
+                // ── Wordmark ─────────────────────────────────────────
+                VStack(alignment: .leading, spacing: 0) {
+                    EyebrowText(text: "Magic Link")
 
-                    // ── App name ──────────────────────────────────────
                     Text("MEALINK")
-                        .font(.system(size: 28, weight: .heavy))
-                        .foregroundStyle(Color.textColor)
-                        .tracking(2)
-                        .padding(.top, Spacing.xl)
+                        .font(.custom("HiraMinProN-W6", size: 44))
+                        .foregroundStyle(Color.ink)
+                        .tracking(1.8)
+                        .padding(.top, 12)
 
-                    // ── Subcopy ───────────────────────────────────────
-                    Text("冷蔵庫から、今日の献立まで。\n食生活、最適化。")
-                        .font(Typography.small)
-                        .foregroundStyle(Color.textLight)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(4)
-                        .padding(.top, Spacing.xs + 2)
+                    Text("冷蔵庫から、今日の献立まで。\n食生活を、もう少しだけ丁寧に。")
+                        .font(.custom("HiraMinProN-W3", size: 12))
+                        .foregroundStyle(Color.sub)
+                        .lineSpacing(6)
+                        .padding(.top, 10)
+                }
+                .padding(.top, 60)
+                .padding(.horizontal, 32)
 
-                    // ── State-dependent content ───────────────────────
+                Spacer()
+
+                // ── Email input or Sent ───────────────────────────────
+                Group {
                     if viewModel.sent {
                         AuthSentView(email: viewModel.email)
-                            .padding(.top, 48)
                     } else {
                         AuthEmailInputView(viewModel: viewModel)
-                            .padding(.top, 48)
                     }
-
-                    Spacer().frame(height: 40)
                 }
-                .padding(.horizontal, 28)
+                .padding(.horizontal, 32)
+                .padding(.bottom, 60)
             }
         }
     }
@@ -69,34 +57,30 @@ private struct AuthEmailInputView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
 
-            // Label
-            Text("メールアドレス")
-                .font(Typography.captionSemibold)
-                .foregroundStyle(Color.textColor)
-                .padding(.bottom, Spacing.sm)
+            // Underline email field
+            EyebrowText(text: "Email address")
 
-            // Text field
-            TextField("you@example.com", text: $viewModel.email)
-                .keyboardType(.emailAddress)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(Typography.body)
-                .foregroundStyle(Color.textColor)
-                .padding(.vertical, 14)
-                .padding(.horizontal, Spacing.lg)
-                .background(Color.card)
-                .cornerRadius(CornerRadius.md)
-                .overlay(
-                    RoundedRectangle(cornerRadius: CornerRadius.md)
-                        .stroke(focused ? Color.primary : Color.border, lineWidth: 1)
-                )
-                .focused($focused)
+            ZStack(alignment: .bottom) {
+                TextField("you@example.com", text: $viewModel.email)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 16))
+                    .foregroundStyle(Color.ink)
+                    .padding(.vertical, 10)
+                    .focused($focused)
+
+                Rectangle()
+                    .fill(focused ? Color.ink : Color.hairlineStrong)
+                    .frame(height: 0.5)
+            }
+            .padding(.top, 8)
 
             // Error
             if let error = viewModel.errorMessage {
                 Text(error)
                     .font(Typography.caption)
-                    .foregroundStyle(Color.danger)
+                    .foregroundStyle(Color.clay)
                     .padding(.top, Spacing.sm)
             }
 
@@ -108,34 +92,24 @@ private struct AuthEmailInputView: View {
                 HStack(spacing: Spacing.sm) {
                     if viewModel.isLoading {
                         ProgressView()
-                            .tint(.white)
+                            .tint(Color.bg)
                             .scaleEffect(0.8)
                     }
                     Text("ログインリンクを送る")
-                        .font(.system(size: 15, weight: .bold))
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(
-                    viewModel.isFormValid
-                        ? Color.primary
-                        : Color.primary.opacity(0.45)
-                )
-                .cornerRadius(CornerRadius.md)
-                .shadow(color: Color.primary.opacity(0.31), radius: 10, x: 0, y: 4)
             }
+            .buttonStyle(PrimaryButtonStyle())
             .disabled(viewModel.isLoading || !viewModel.isFormValid)
-            .padding(.top, Spacing.lg)
+            .opacity(viewModel.isFormValid ? 1 : 0.45)
+            .padding(.top, 28)
 
             // Note
-            Text("パスワード不要・Magic Link 認証\n続行することで利用規約に同意します")
-                .font(Typography.tinyRegular)
-                .foregroundStyle(Color.textLight)
-                .multilineTextAlignment(.center)
+            Text("パスワード不要 · Magic Link 認証\n続行することで利用規約に同意します")
+                .font(.system(size: 11))
+                .foregroundStyle(Color.muted)
                 .lineSpacing(4)
-                .frame(maxWidth: .infinity)
-                .padding(.top, Spacing.lg)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 16)
         }
     }
 }
@@ -146,41 +120,34 @@ private struct AuthSentView: View {
     let email: String
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
 
-            // ✓ icon
-            ZStack {
-                Circle()
-                    .fill(Color(hex: "#E8F5E9"))
-                    .frame(width: 64, height: 64)
-                Text("✓")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(Color.success)
-            }
+            EyebrowText(text: "Sent")
 
             Text("メールを確認してください")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Color.textColor)
-                .padding(.top, Spacing.lg)
+                .font(.custom("HiraMinProN-W6", size: 26))
+                .foregroundStyle(Color.ink)
+                .padding(.top, 8)
 
             Text("\(email) に\nログインリンクを送りました。")
-                .font(Typography.small)
-                .foregroundStyle(Color.textLight)
-                .multilineTextAlignment(.center)
-                .lineSpacing(5)
-                .padding(.top, Spacing.sm)
+                .font(.custom("HiraMinProN-W3", size: 13))
+                .foregroundStyle(Color.sub)
+                .lineSpacing(6)
+                .padding(.top, 12)
 
-            // Banner
-            Text("📬 リンクをタップでログイン")
-                .font(Typography.captionSemibold)
-                .foregroundStyle(Color.primaryDark)
-                .frame(maxWidth: .infinity)
-                .padding(14)
-                .background(Color.primaryLight)
-                .cornerRadius(CornerRadius.sm)
-                .padding(.top, Spacing.xxl)
+            Text("↗ メール内のリンクをタップ")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.ink)
+                .tracking(0.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+                .overlay(
+                    RoundedRectangle(cornerRadius: CornerRadius.v2)
+                        .stroke(Color.ink, lineWidth: 0.5)
+                )
+                .padding(.top, 28)
         }
-        .frame(maxWidth: .infinity)
     }
 }
 

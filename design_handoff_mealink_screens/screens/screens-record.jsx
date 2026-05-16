@@ -1,144 +1,160 @@
-// Record (input) tab + Manual input
+// Record + Manual input (Editorial Calm v2)
 
 function RecordScreen() {
   const quicks = [
-    { e: '🥚', n: '卵' }, { e: '🥛', n: '牛乳' }, { e: '🍚', n: '米' }, { e: '🍗', n: '鶏肉' },
-    { e: '🥩', n: '豚肉' }, { e: '🧅', n: '玉ねぎ' }, { e: '🥕', n: 'にんじん' }, { e: '🥬', n: 'キャベツ' },
+    { n: '卵', en: 'Eggs' },
+    { n: '牛乳', en: 'Milk' },
+    { n: '米', en: 'Rice' },
+    { n: '鶏肉', en: 'Chicken' },
+    { n: '豚肉', en: 'Pork' },
+    { n: '玉ねぎ', en: 'Onion' },
+    { n: 'にんじん', en: 'Carrot' },
+    { n: 'キャベツ', en: 'Cabbage' },
   ];
-  const actions = [
-    { color: '#56ACC7', icon: '📷', title: 'レシートを撮影', desc: 'レシート画像から在庫を更新します', cta: '撮影する' },
-    { color: '#68C29E', icon: '✏️', title: '食材を手入力', desc: '商品名と数量を入力して在庫に追加', cta: '追加する' },
-    { color: '#F3A16E', icon: '☁️', title: 'ネットスーパー履歴を取り込み', desc: 'CSVやスクショをアップロード（デモ）', cta: 'アップロード' },
-  ];
+
   return (
     <PhoneScreen tab="record">
-      <div style={{ padding: '20px 16px 24px' }}>
-        <div style={{ fontSize: 24, fontWeight: 800 }}>食材を追加</div>
+      <div style={{ padding: '20px 22px 22px' }}>
+        <Eyebrow>Record · 記録</Eyebrow>
+        <Display size={28} style={{ marginTop: 8 }}>食材を<br/>追加する。</Display>
+      </div>
 
-        <div style={{ marginTop: 20, fontSize: 14, fontWeight: 700 }}>よく使う食材</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginTop: 10 }}>
+      <Hairline />
+
+      {/* Quick adds */}
+      <div style={{ padding: '24px 22px 0' }}>
+        <SectionHead eyebrow="Quick add" title="よく使う食材" />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 0, borderTop: `0.5px solid ${ML.hairline}`, borderLeft: `0.5px solid ${ML.hairline}` }}>
           {quicks.map((q, i) => (
             <div key={i} style={{
-              background: ML.card, borderRadius: 12, padding: '12px 4px',
-              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-              boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+              padding: '14px 6px',
+              borderRight: `0.5px solid ${ML.hairline}`,
+              borderBottom: `0.5px solid ${ML.hairline}`,
+              textAlign: 'center',
             }}>
-              <div style={{ fontSize: 24 }}>{q.e}</div>
-              <div style={{ fontSize: 11, color: ML.text }}>{q.n}</div>
+              <div style={{ fontFamily: FONT_SERIF, fontSize: 15, color: ML.ink }}>{q.n}</div>
+              <div style={{ fontFamily: FONT_SANS, fontSize: 9, color: ML.muted, letterSpacing: 0.5, textTransform: 'uppercase', marginTop: 4 }}>{q.en}</div>
             </div>
           ))}
         </div>
+      </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 24 }}>
-          {actions.map((a, i) => (
-            <div key={i} style={{
-              background: ML.card, borderRadius: 16, padding: 16,
-              display: 'flex', gap: 14, alignItems: 'center',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
+      {/* Action methods */}
+      <div style={{ padding: '32px 22px 36px' }}>
+        <SectionHead eyebrow="Methods" title="その他の追加方法" />
+        {[
+          { icon: 'cam', title: 'レシートを撮影', en: 'Photograph receipt', desc: 'OCRで自動的に在庫を更新', soon: true },
+          { icon: 'edit', title: '食材を手入力', en: 'Manual entry', desc: '商品名と数量を直接入力' },
+          { icon: 'cloud', title: 'ネットスーパー履歴', en: 'Import from online', desc: 'CSVやスクショから取り込み', soon: true },
+        ].map((a, i, arr) => (
+          <div key={i} style={{
+            display: 'flex', gap: 16, alignItems: 'center',
+            padding: '18px 0',
+            borderBottom: i < arr.length - 1 ? `0.5px solid ${ML.hairline}` : 'none',
+          }}>
+            <div style={{
+              width: 40, height: 40, borderRadius: 4,
+              border: `0.5px solid ${ML.hairlineStrong}`,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>
-              <div style={{
-                width: 48, height: 48, borderRadius: 12,
-                background: a.color, display: 'flex',
-                alignItems: 'center', justifyContent: 'center',
-                fontSize: 22,
-              }}>{a.icon}</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 700 }}>{a.title}</div>
-                <div style={{ fontSize: 11, color: ML.textLight, marginTop: 2 }}>{a.desc}</div>
-              </div>
-              <button style={{
-                padding: '8px 12px', background: a.color, color: '#fff',
-                border: 'none', borderRadius: 8, fontSize: 11, fontWeight: 700,
-                whiteSpace: 'nowrap',
-              }}>{a.cta}</button>
+              <Icon name={a.icon} size={20} color={ML.ink} stroke={1.4} />
             </div>
-          ))}
-        </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <span style={{ fontFamily: FONT_SERIF, fontSize: 15, color: ML.ink }}>{a.title}</span>
+                {a.soon && <Tag>Soon</Tag>}
+              </div>
+              <div style={{ fontFamily: FONT_SANS, fontSize: 11, color: ML.sub, marginTop: 2 }}>{a.desc}</div>
+            </div>
+            <Icon name="chev" size={16} color={ML.muted} stroke={1.4} />
+          </div>
+        ))}
       </div>
     </PhoneScreen>
   );
 }
 
-// Inline form card (after tapping a quick add) — also represents manual input form
+// ────────────────────────────────────────────────────────────
 function ManualInputScreen() {
   return (
     <PhoneScreen tab="record">
-      <div style={{ padding: '20px 16px 24px' }}>
-        <div style={{ fontSize: 24, fontWeight: 800 }}>食材を追加</div>
+      <div style={{ padding: '20px 22px 22px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          <Icon name="back" size={18} color={ML.ink} stroke={1.4} />
+          <Eyebrow>Manual entry</Eyebrow>
+        </div>
+        <Display size={26}>食材情報を<br/>入力。</Display>
+      </div>
 
-        <div style={{ marginTop: 20, fontSize: 14, fontWeight: 700 }}>よく使う食材</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginTop: 10 }}>
-          {[{e:'🥚',n:'卵',sel:true},{e:'🥛',n:'牛乳'},{e:'🍚',n:'米'},{e:'🍗',n:'鶏肉'}].map((q, i) => (
-            <div key={i} style={{
-              background: q.sel ? ML.primaryLight : ML.card,
-              border: q.sel ? `2px solid ${ML.primary}` : 'none',
-              borderRadius: 12, padding: '10px 4px',
-              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-            }}>
-              <div style={{ fontSize: 24 }}>{q.e}</div>
-              <div style={{ fontSize: 11, color: q.sel ? ML.primary : ML.text, fontWeight: q.sel ? 700 : 400 }}>{q.n}</div>
-            </div>
-          ))}
+      <Hairline />
+
+      <div style={{ padding: '24px 22px 32px' }}>
+        {/* Name */}
+        <div>
+          <Eyebrow>食材名</Eyebrow>
+          <div style={{
+            marginTop: 6, paddingBottom: 10, borderBottom: `0.5px solid ${ML.ink}`,
+            fontFamily: FONT_SERIF, fontSize: 22, color: ML.ink,
+          }}>卵</div>
         </div>
 
-        {/* Inline form */}
-        <Card style={{ marginTop: 20 }} pad={18}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div style={{ fontSize: 15, fontWeight: 700 }}>食材情報</div>
-            <div style={{ color: ML.textLight, fontSize: 20 }}>×</div>
+        {/* Quantity + Unit */}
+        <div style={{ marginTop: 28, display: 'flex', gap: 28 }}>
+          <div style={{ flex: 1 }}>
+            <Eyebrow>数量</Eyebrow>
+            <div style={{
+              marginTop: 6, paddingBottom: 10, borderBottom: `0.5px solid ${ML.ink}`,
+              fontFamily: FONT_SERIF, fontSize: 22, color: ML.ink,
+            }}>10</div>
           </div>
-
-          {/* name */}
-          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>食材名</div>
-          <div style={{ background: ML.bg, border: `1px solid ${ML.border}`, borderRadius: 10, padding: '12px 14px', fontSize: 14 }}>卵</div>
-
-          {/* quantity + unit */}
-          <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>数量</div>
-              <div style={{ background: ML.bg, border: `1px solid ${ML.border}`, borderRadius: 10, padding: '12px 14px', fontSize: 14 }}>10</div>
-            </div>
-            <div style={{ width: 100 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>単位</div>
-              <div style={{ background: ML.bg, border: `1px solid ${ML.border}`, borderRadius: 10, padding: '12px 14px', fontSize: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>個</span><span style={{ color: ML.textLight, fontSize: 11 }}>▾</span>
-              </div>
+          <div style={{ width: 100 }}>
+            <Eyebrow>単位</Eyebrow>
+            <div style={{
+              marginTop: 6, paddingBottom: 10, borderBottom: `0.5px solid ${ML.hairlineStrong}`,
+              fontFamily: FONT_SERIF, fontSize: 22, color: ML.ink,
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            }}>
+              <span>個</span>
+              <Icon name="chev" size={14} color={ML.muted} stroke={1.4} />
             </div>
           </div>
+        </div>
 
-          {/* location */}
-          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, marginTop: 12 }}>保管場所</div>
-          <div style={{ display: 'flex', gap: 8 }}>
+        {/* Location */}
+        <div style={{ marginTop: 32 }}>
+          <Eyebrow>保管場所</Eyebrow>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
             {[
-              { l: '冷蔵', e: '❄️', sel: true },
-              { l: '冷凍', e: '🧊' },
-              { l: '常温', e: '🏠' },
+              { l: '冷蔵', en: 'Fridge', sel: true },
+              { l: '冷凍', en: 'Freezer' },
+              { l: '常温', en: 'Pantry' },
             ].map((p, i) => (
               <div key={i} style={{
-                flex: 1, padding: '12px 4px', borderRadius: 10,
-                background: p.sel ? ML.primaryLight : 'transparent',
-                border: p.sel ? `1px solid ${ML.primary}` : `1px solid ${ML.border}`,
-                color: p.sel ? ML.primary : ML.textLight,
-                textAlign: 'center',
+                flex: 1, padding: '14px 8px',
+                background: p.sel ? ML.ink : 'transparent',
+                color: p.sel ? ML.bg : ML.ink,
+                border: p.sel ? `0.5px solid ${ML.ink}` : `0.5px solid ${ML.hairlineStrong}`,
+                borderRadius: 4, textAlign: 'center',
               }}>
-                <div style={{ fontSize: 18 }}>{p.e}</div>
-                <div style={{ fontSize: 11, fontWeight: 600, marginTop: 2 }}>{p.l}</div>
+                <div style={{ fontFamily: FONT_SERIF, fontSize: 15 }}>{p.l}</div>
+                <div style={{ fontFamily: FONT_SANS, fontSize: 9, letterSpacing: 0.8, marginTop: 3, opacity: 0.7, textTransform: 'uppercase' }}>{p.en}</div>
               </div>
             ))}
           </div>
+        </div>
 
-          {/* expiry */}
-          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, marginTop: 12 }}>賞味期限（任意）</div>
-          <div style={{ background: ML.bg, border: `1px solid ${ML.border}`, borderRadius: 10, padding: '12px 14px', fontSize: 14, color: ML.textLight }}>2026-05-23</div>
+        {/* Expiry */}
+        <div style={{ marginTop: 32 }}>
+          <Eyebrow>賞味期限 (任意)</Eyebrow>
+          <div style={{
+            marginTop: 6, paddingBottom: 10, borderBottom: `0.5px solid ${ML.hairlineStrong}`,
+            fontFamily: FONT_NUM, fontSize: 18, color: ML.ink, letterSpacing: 0.5,
+          }}>2026 / 05 / 23</div>
+        </div>
 
-          {/* submit */}
-          <button style={{
-            marginTop: 18, width: '100%', padding: 14,
-            background: ML.primary, color: '#fff', border: 'none',
-            borderRadius: 12, fontSize: 15, fontWeight: 700,
-            boxShadow: `0 6px 16px ${ML.primary}40`,
-          }}>追加する</button>
-        </Card>
+        <div style={{ marginTop: 36 }}>
+          <ButtonPrimary>在庫に追加する</ButtonPrimary>
+        </div>
       </div>
     </PhoneScreen>
   );

@@ -75,136 +75,302 @@ private struct HomeView: View {
     @State private var showRecordSuccess = false
     @State private var showCalendar = false
 
+    // MARK: - Date helpers
+
+    private var eyebrowDate: String {
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "ja_JP")
+        fmt.dateFormat = "M月d日 (E)"
+        return fmt.string(from: Date())
+    }
+
+    private var dayNumber: String {
+        "\(Calendar.current.component(.day, from: Date()))"
+    }
+
+    // MARK: - Body
+
     var body: some View {
         NavigationStack(path: $navigationPath) {
             ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.xxl) {
-                    // Header
-                    HStack {
-                        Text("今日の夜ごはん")
-                            .font(Typography.pageTitle)
-                            .foregroundStyle(Color.textColor)
-                        Spacer()
-                        DateChip()
-                            .onTapGesture {
-                                showCalendar = true
-                            }
-                    }
+                VStack(spacing: 0) {
 
-                    if isLoading {
-                        HStack {
-                            Spacer()
-                            ProgressView()
-                            Spacer()
+                    // ── Header ──────────────────────────────────────────
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            EyebrowText(text: eyebrowDate)
+                            Text("今日の\n夜ごはん。")
+                                .font(Typography.displayMedium)
+                                .foregroundStyle(Color.ink)
                         }
+                        Spacer()
+                        Text(dayNumber)
+                            .font(Typography.dateHuge)
+                            .foregroundStyle(Color.ink.opacity(0.25))
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 20)
+                    .padding(.bottom, 20)
+
+                    HairlineView()
+
+                    // ── Loading / Error ──────────────────────────────────
+                    if isLoading {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 60)
+
                     } else if let message = errorMessage {
                         Text(message)
-                            .foregroundColor(.danger)
-                            .font(Typography.bodyMedium)
+                            .font(Typography.small)
+                            .foregroundStyle(Color.clay)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 40)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
                     } else {
-                        // Today's menu section
-                        VStack(spacing: Spacing.md) {
-                            if !plannedRecipes.isEmpty {
-                                let _ = print("🍽️ [HomeView] Displaying \(plannedRecipes.count) recipes")
-                                ForEach(plannedRecipes) { recipe in
-                                    SwipeToDeleteCard(
-                                        onTap: { navigationPath.append(recipe.recipe_id) },
-                                        onDelete: { removeRecipe(recipe: recipe) }
-                                    ) {
-                                        MainMenuCard(recipe: recipe, onRecordTapped: {
-                                            recordMeal()
-                                        })
+
+                        // ── Empty state ──────────────────────────────────
+                        if plannedRecipes.isEmpty {
+                            VStack(spacing: 14) {
+                                EyebrowText(text: "Tonight's plan")
+                                Text("まだ決まっていません")
+                                    .font(Typography.bodySerif)
+                                    .foregroundStyle(Color.sub)
+                                Button("献立を探す") { isAddingRecipe = true }
+                                    .buttonStyle(PrimaryButtonStyle())
+                                    .padding(.horizontal, 40)
+                                    .padding(.top, 8)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 40)
+                            .padding(.bottom, 36)
+                            .padding(.horizontal, 22)
+
+                            HairlineView()
+                        }
+
+                        // ── Planned recipes ──────────────────────────────
+                        if !plannedRecipes.isEmpty {
+                            VStack(spacing: 0) {
+                                ForEach(Array(plannedRecipes.enumerated()), id: \.element.recipe_id) { index, recipe in
+                                    if index == 0 {
+                                        // Main dish — editorial card (swipeable)
+                                        SwipeToDeleteCard(
+                                            onTap: { navigationPath.append(recipe.recipe_id) },
+                                            onDelete: { removeRecipe(recipe: recipe) }
+                                        ) {
+                                        VStack(alignment: .leading, spacing: 0) {
+                                            EyebrowText(text: "Main · 主菜")
+                                                .padding(.horizontal, 22)
+                                                .padding(.top, 22)
+                                                .padding(.bottom, 10)
+
+                                            recipeImage(recipe, height: 200)
+
+                                            VStack(alignment: .leading, spacing: 10) {
+                                                Text(recipe.recipe_name)
+                                                    .font(Typography.displaySmall)
+                                                    .foregroundStyle(Color.ink)
+
+                                                HStack(spacing: 16) {
+                                                    Text("\(recipe.cook_time ?? 0) min")
+                                                        .font(Typography.caption)
+                                                        .foregroundStyle(Color.sub)
+                                                    Text("|")
+                                                        .font(Typography.caption)
+                                                        .foregroundStyle(Color.hairlineStrong)
+                                                    Text("\(recipe.servings ?? 0) servings")
+                                                        .font(Typography.caption)
+                                                        .foregroundStyle(Color.sub)
+                                                    Text("|")
+                                                        .font(Typography.caption)
+                                                        .foregroundStyle(Color.hairlineStrong)
+                                                    if recipe.can_cook {
+                                                        Text("○ READY")
+                                                            .font(.system(size: 10, weight: .semibold))
+                                                            .tracking(0.8)
+                                                            .foregroundStyle(Color.sage)
+                                                    } else {
+                                                        Text("− \(recipe.shortage_items_count) items")
+                                                            .font(.system(size: 10, weight: .semibold))
+                                                            .tracking(0.8)
+                                                            .foregroundStyle(Color.ochre)
+                                                    }
+                                                }
+
+                                                Button("食べたことを記録する") { recordMeal() }
+                                                    .buttonStyle(PrimaryButtonStyle())
+                                                    .padding(.top, 8)
+                                            }
+                                            .padding(.horizontal, 22)
+                                            .padding(.top, 14)
+                                            .padding(.bottom, 22)
+                                        }
+                                        .background(Color.bg)
+                                        }
+
+                                    } else {
+                                        // Side dish — compact swipeable row
+                                        HairlineView()
+                                        EyebrowText(text: "Side · 副菜")
+                                            .padding(.horizontal, 22)
+                                            .padding(.top, 22)
+                                            .padding(.bottom, 10)
+                                        SwipeToDeleteCard(
+                                            onTap: { navigationPath.append(recipe.recipe_id) },
+                                            onDelete: { removeRecipe(recipe: recipe) }
+                                        ) {
+                                            HStack(spacing: 14) {
+                                                recipeThumb(recipe)
+                                                VStack(alignment: .leading, spacing: 4) {
+                                                    Text(recipe.recipe_name)
+                                                        .font(Typography.bodySerif)
+                                                        .foregroundStyle(Color.ink)
+                                                    Text("\(recipe.cook_time ?? 0) min · 副菜")
+                                                        .font(Typography.caption)
+                                                        .foregroundStyle(Color.sub)
+                                                }
+                                                Spacer()
+                                                Image(systemName: "chevron.right")
+                                                    .font(.system(size: 13))
+                                                    .foregroundStyle(Color.muted)
+                                            }
+                                            .padding(.horizontal, 22)
+                                            .padding(.vertical, 14)
+                                            .background(Color.bg)
+                                        }
                                     }
                                 }
+                            }
 
-                                // Add another dish button
+                            // "もう一品追加する" dashed row
+                            VStack(spacing: 0) {
+                                HomeDashedLine()
                                 Button {
                                     isAddingRecipe = true
                                 } label: {
-                                    HStack {
+                                    HStack(spacing: 8) {
                                         Image(systemName: "plus")
-                                            .font(.system(size: 16, weight: .semibold))
+                                            .font(.system(size: 12))
                                         Text("もう一品追加する")
+                                            .font(.system(size: 12, weight: .regular))
+                                            .tracking(0.5)
                                     }
-                                    .font(Typography.bodyMedium)
-                                    .foregroundStyle(Color.textLight)
+                                    .foregroundStyle(Color.sub)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, Spacing.lg)
-                                    .background(Color.clear)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: CornerRadius.md)
-                                            .strokeBorder(
-                                                Color.border,
-                                                style: StrokeStyle(lineWidth: 2, dash: [6, 4])
-                                            )
-                                    )
+                                    .padding(.vertical, 16)
                                 }
-                            } else {
-                                // Empty state
-                                VStack(spacing: Spacing.lg) {
-                                    Text("🍽️")
-                                        .font(.system(size: 48))
-                                    Text("今日の献立がまだ決まっていません")
-                                        .font(Typography.body)
-                                        .foregroundStyle(Color.textLight)
-                                    Button("献立を探す") {
-                                        isAddingRecipe = true
-                                    }
-                                    .primaryButtonStyle()
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, Spacing.xxxl)
+                                HomeDashedLine()
                             }
+                            .padding(.horizontal, 22)
                         }
 
-                        // Suggestions section
+                        // ── From your fridge ─────────────────────────────
                         if !suggestions.isEmpty {
-                            VStack(alignment: .leading, spacing: Spacing.md) {
+                            HairlineView()
+                            VStack(alignment: .leading, spacing: 0) {
                                 HStack {
-                                    Text("今ある食材で作れる")
-                                        .font(Typography.sectionTitle)
-                                        .foregroundStyle(Color.textColor)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        EyebrowText(text: "From your fridge")
+                                        Text("今ある食材で作れる")
+                                            .font(Typography.heading)
+                                            .foregroundStyle(Color.ink)
+                                    }
                                     Spacer()
                                     Button {
                                         isAddingRecipe = true
                                     } label: {
-                                        HStack(spacing: 2) {
-                                            Text("もっと見る")
+                                        Text("View all")
+                                            .font(Typography.eyebrow)
+                                            .tracking(1.2)
+                                            .foregroundStyle(Color.sub)
+                                    }
+                                }
+                                .padding(.horizontal, 22)
+                                .padding(.top, 24)
+                                .padding(.bottom, 8)
+
+                                let list = Array(suggestions.prefix(3))
+                                ForEach(Array(list.enumerated()), id: \.element.recipe_id) { idx, recipe in
+                                    if idx > 0 { HairlineView() }
+                                    HStack(spacing: 16) {
+                                        recipeThumb(recipe, size: 72)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            EyebrowText(text: String.categoryLabel(recipe.category))
+                                            Text(recipe.recipe_name)
+                                                .font(Typography.bodySerif)
+                                                .foregroundStyle(Color.ink)
+                                            HStack(spacing: 10) {
+                                                Text("\(recipe.cook_time ?? 0) min")
+                                                    .font(.system(size: 11))
+                                                    .foregroundStyle(Color.sub)
+                                                Text("·")
+                                                    .font(.system(size: 11))
+                                                    .foregroundStyle(Color.muted)
+                                                if recipe.can_cook {
+                                                    Text("○ 作れる")
+                                                        .font(.system(size: 11, weight: .semibold))
+                                                        .foregroundStyle(Color.sage)
+                                                } else {
+                                                    Text("− \(recipe.shortage_items_count) 不足")
+                                                        .font(.system(size: 11, weight: .semibold))
+                                                        .foregroundStyle(Color.ochre)
+                                                }
+                                            }
+                                        }
+                                        Spacer()
+                                        Button {
+                                            addRecipe(recipe)
+                                        } label: {
+                                            Image(systemName: "plus")
+                                                .font(.system(size: 14, weight: .medium))
+                                                .foregroundStyle(Color.ink)
+                                        }
+                                    }
+                                    .padding(.horizontal, 22)
+                                    .padding(.vertical, 14)
+                                }
+                            }
+                        }
+
+                        // ── Expiry alerts ────────────────────────────────
+                        if !expiringItems.isEmpty {
+                            VStack(spacing: 10) {
+                                ForEach(expiringItems.prefix(3)) { item in
+                                    Button { selectedTab = 1 } label: {
+                                        HStack(spacing: 14) {
+                                            Image(systemName: "exclamationmark.triangle")
+                                                .font(.system(size: 14))
+                                                .foregroundStyle(Color.ochre)
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                EyebrowText(text: expiryDaysLabel(for: item), color: Color.ochre)
+                                                Text(expiryAlertMessage(for: item))
+                                                    .font(Typography.small)
+                                                    .foregroundStyle(Color.ink)
+                                            }
+                                            Spacer()
                                             Image(systemName: "chevron.right")
                                                 .font(.system(size: 12))
+                                                .foregroundStyle(Color.ochre)
                                         }
-                                    }
-                                    .linkButtonStyle()
-                                }
-
-                                VStack(spacing: Spacing.sm) {
-                                    ForEach(suggestions.prefix(3)) { recipe in
-                                        SuggestionCard(recipe: recipe) {
-                                            addRecipe(recipe)
-                                        }
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 14)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                                .stroke(Color.ochre, lineWidth: 0.5)
+                                        )
                                     }
                                 }
                             }
+                            .padding(.horizontal, 22)
+                            .padding(.top, 28)
+                            .padding(.bottom, 32)
                         }
 
-                        // Expiry alert cards
-                        if !expiringItems.isEmpty {
-                            VStack(spacing: Spacing.sm) {
-                                ForEach(expiringItems.prefix(3)) { item in
-                                    AlertCard(
-                                        title: "賞味期限が近い食材",
-                                        message: expiryAlertMessage(for: item),
-                                        actionLabel: "確認",
-                                        action: { selectedTab = 1 }
-                                    )
-                                }
-                            }
-                        }
+                        Spacer().frame(height: 40)
                     }
                 }
-                .padding(.horizontal, Spacing.lg)
-                .padding(.top, Spacing.xl)
-                .padding(.bottom, 100) // Space for tab bar
             }
             .background(Color.bg)
             .task { await loadData() }
@@ -229,6 +395,65 @@ private struct HomeView: View {
             }
         }
     }
+
+    // MARK: - Image helpers
+
+    @ViewBuilder
+    private func recipeImage(_ recipe: DBRecipeSummaryRow, height: CGFloat) -> some View {
+        if let urlString = recipe.photo_url, let url = URL(string: urlString) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let img):
+                    img.resizable().aspectRatio(contentMode: .fill)
+                default:
+                    recipePlaceholder
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+            .padding(.horizontal, 22)
+        } else {
+            recipePlaceholder
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                .padding(.horizontal, 22)
+        }
+    }
+
+    @ViewBuilder
+    private func recipeThumb(_ recipe: DBRecipeSummaryRow, size: CGFloat = 60) -> some View {
+        if let urlString = recipe.photo_url, let url = URL(string: urlString) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let img):
+                    img.resizable().aspectRatio(contentMode: .fill)
+                default:
+                    recipePlaceholder
+                }
+            }
+            .frame(width: size, height: size)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+        } else {
+            recipePlaceholder
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+        }
+    }
+
+    private var recipePlaceholder: some View {
+        Color.surfaceSunken
+            .overlay(
+                Image(systemName: "fork.knife")
+                    .font(.system(size: 20))
+                    .foregroundStyle(Color.muted)
+            )
+    }
+
+    // MARK: - Data logic (unchanged)
 
     @MainActor
     private func loadData() async {
@@ -255,6 +480,17 @@ private struct HomeView: View {
             print("❌ [HomeView] Error loading data: \(error)")
         }
         isLoading = false
+    }
+
+    private func expiryDaysLabel(for item: AggregatedInventoryItem) -> String {
+        guard let expiry = item.earliestExpiry else { return "Alert" }
+        let label = ExpiryDateFormatter.formatExpiry(expiry)
+        switch label {
+        case "期限切れ": return "Expired"
+        case "今日":    return "Today"
+        case "明日":    return "1 day left"
+        default:        return "\(label) left"
+        }
     }
 
     private func expiryAlertMessage(for item: AggregatedInventoryItem) -> String {
@@ -316,161 +552,19 @@ private struct HomeView: View {
 
         Task {
             guard let repo = mealRecordRepo else {
-                await MainActor.run {
-                    errorMessage = "記録機能が利用できません"
-                }
+                await MainActor.run { errorMessage = "記録機能が利用できません" }
                 return
             }
-
             do {
                 let todayString = DateFormatterUtil.todayString()
                 let recordId = try await repo.recordMeal(date: todayString, mealSlot: "dinner")
                 print("✅ [HomeView] Meal recorded: \(recordId)")
-
-                await MainActor.run {
-                    showRecordSuccess = true
-                }
+                await MainActor.run { showRecordSuccess = true }
             } catch {
-                await MainActor.run {
-                    errorMessage = "記録に失敗しました: \(error.localizedDescription)"
-                }
+                await MainActor.run { errorMessage = "記録に失敗しました: \(error.localizedDescription)" }
                 print("❌ [HomeView] Error recording meal: \(error)")
             }
         }
-    }
-}
-
-// MARK: - Date Chip
-
-private struct DateChip: View {
-    var body: some View {
-        let dateString = DateFormatterUtil.jpMonthDayWeekday.string(from: Date())
-
-        return Text(dateString)
-            .font(Typography.caption)
-            .foregroundStyle(Color.primary)
-            .fontWeight(.semibold)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color.primaryLight)
-            .clipShape(Capsule())
-    }
-}
-
-// MARK: - Main Menu Card
-
-private struct MainMenuCard: View {
-    let recipe: DBRecipeSummaryRow
-    let onRecordTapped: (() -> Void)?
-
-    init(recipe: DBRecipeSummaryRow, onRecordTapped: (() -> Void)? = nil) {
-        self.recipe = recipe
-        self.onRecordTapped = onRecordTapped
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
-            // Image
-            if let urlString = recipe.photo_url, let url = URL(string: urlString) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let img):
-                        img
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    case .failure, .empty:
-                        gradientPlaceholder
-                    @unknown default:
-                        gradientPlaceholder
-                    }
-                }
-                .frame(height: 140)
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.xl))
-            } else {
-                gradientPlaceholder
-                    .frame(height: 140)
-                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.xl))
-            }
-
-            // Info
-            VStack(alignment: .leading, spacing: Spacing.sm) {
-                Text(recipe.recipe_name)
-                    .font(Typography.heading)
-                    .foregroundStyle(Color.textColor)
-
-                HStack(spacing: Spacing.md) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "clock")
-                            .font(.system(size: 16))
-                        Text("\(recipe.cook_time ?? 0)分")
-                            .font(Typography.small)
-                    }
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "person.2")
-                            .font(.system(size: 16))
-                        Text("\(recipe.servings ?? 0)人分")
-                            .font(Typography.small)
-                    }
-
-                    if recipe.can_cook {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 10, weight: .bold))
-                            Text("作れる")
-                                .font(Typography.captionSemibold)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color(hex: "#E8F5E9"))
-                        .foregroundStyle(Color.success)
-                        .clipShape(Capsule())
-                    }
-                }
-                .foregroundStyle(Color.textLight)
-
-                // Record button
-                if let onRecordTapped = onRecordTapped {
-                    Button {
-                        onRecordTapped()
-                    } label: {
-                        HStack {
-                            Image(systemName: "checkmark.circle")
-                            Text("記録する")
-                        }
-                        .font(Typography.bodyMedium)
-                        .foregroundStyle(Color.success)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Color.success.opacity(0.1))
-                        .cornerRadius(CornerRadius.md)
-                    }
-                }
-            }
-        }
-        .padding(Spacing.lg)
-        .background(Color.card)
-        .cornerRadius(CornerRadius.xxxl)
-        .shadow(
-            color: ShadowStyle.elevated.color,
-            radius: ShadowStyle.elevated.radius,
-            x: ShadowStyle.elevated.x,
-            y: ShadowStyle.elevated.y
-        )
-    }
-
-    private var gradientPlaceholder: some View {
-        LinearGradient(
-            colors: [Color.primaryLight, Color(hex: "#FFD4C4")],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .overlay(
-            Image(systemName: "fork.knife")
-                .font(.system(size: 64))
-                .foregroundStyle(Color.primary.opacity(0.5))
-        )
     }
 }
 
@@ -681,15 +775,16 @@ private struct SwipeToDeleteCard<Content: View>: View {
             } label: {
                 VStack(spacing: 4) {
                     Image(systemName: "trash")
-                        .font(.system(size: 18, weight: .medium))
+                        .font(.system(size: 16, weight: .regular))
                     Text("削除")
-                        .font(Typography.tiny)
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(1)
+                        .textCase(.uppercase)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.bg)
                 .frame(width: revealWidth)
                 .frame(maxHeight: .infinity)
-                .background(Color.danger)
-                .cornerRadius(CornerRadius.xxxl)
+                .background(Color.clay)
             }
             .buttonStyle(.plain)
             .disabled(!isOpen || isDeleting)
@@ -755,5 +850,21 @@ private struct SwipeToDeleteCard<Content: View>: View {
             offset = 0
             dragStartOffset = 0
         }
+    }
+}
+
+// MARK: - Home Dashed Line
+
+private struct HomeDashedLine: View {
+    var body: some View {
+        GeometryReader { geo in
+            Path { path in
+                path.move(to: .zero)
+                path.addLine(to: CGPoint(x: geo.size.width, y: 0))
+            }
+            .stroke(style: StrokeStyle(lineWidth: 0.5, dash: [4, 4]))
+            .foregroundColor(Color.hairlineStrong)
+        }
+        .frame(height: 1)
     }
 }

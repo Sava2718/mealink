@@ -2,69 +2,116 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>MEALINK · 画面マップ</title>
+<title>MEALINK · Screen Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; padding: 0; background: #f0eee9; }
+  html, body { margin: 0; padding: 0; background: #EFEAE0; }
   body {
     font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", -apple-system, system-ui, sans-serif;
-    color: #2d251e;
+    color: #1F1A15;
+    -webkit-font-smoothing: antialiased;
   }
   .page-head {
-    padding: 56px 48px 24px;
-    max-width: 1200px;
+    padding: 88px 56px 40px;
+    max-width: 1400px;
+  }
+  .eyebrow {
+    font-size: 10px; font-weight: 600;
+    letter-spacing: 1.6px; text-transform: uppercase;
+    color: #7A6E60;
   }
   .page-title {
-    font-size: 38px; font-weight: 800; letter-spacing: 0.5px;
-    margin: 0;
+    font-family: "Noto Serif JP", "Hiragino Mincho ProN", serif;
+    font-size: 64px; font-weight: 500;
+    letter-spacing: 0.02em; line-height: 1.05;
+    margin: 16px 0 0;
   }
   .page-sub {
-    margin-top: 8px; font-size: 14px; color: rgba(60,50,40,0.7);
+    margin-top: 18px; font-size: 13px; color: rgba(31,26,21,0.65);
+    line-height: 1.8; max-width: 560px;
+  }
+  .meta-row {
+    margin-top: 40px;
+    display: flex; gap: 48px;
+    padding: 18px 0;
+    border-top: 0.5px solid rgba(31,26,21,0.18);
+    border-bottom: 0.5px solid rgba(31,26,21,0.18);
+    max-width: 720px;
+  }
+  .meta-row .item {
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .meta-row .num {
+    font-family: "Noto Serif JP", serif;
+    font-size: 28px; font-weight: 500; line-height: 1;
+    letter-spacing: -0.01em;
   }
   .section {
-    padding: 28px 48px 56px;
-    border-top: 1px solid rgba(0,0,0,0.06);
+    padding: 56px 56px 72px;
+    border-top: 0.5px solid rgba(31,26,21,0.12);
   }
   .section-head {
-    margin-bottom: 24px;
+    margin-bottom: 36px;
+    display: flex; align-items: flex-end; justify-content: space-between;
+    border-bottom: 0.5px solid rgba(31,26,21,0.12);
+    padding-bottom: 18px;
+  }
+  .section-num {
+    font-family: "Noto Serif JP", serif;
+    font-size: 56px; font-weight: 500; line-height: 0.9;
+    color: rgba(31,26,21,0.2); letter-spacing: -0.02em;
   }
   .section-title {
-    font-size: 22px; font-weight: 700; margin: 0;
+    font-family: "Noto Serif JP", serif;
+    font-size: 26px; font-weight: 500;
+    margin: 0; line-height: 1.2;
   }
   .section-sub {
-    font-size: 13px; color: rgba(60,50,40,0.6); margin-top: 4px;
+    font-size: 12px; color: rgba(31,26,21,0.6);
+    margin-top: 6px; line-height: 1.6;
   }
   .row {
-    display: flex; flex-wrap: wrap; gap: 32px;
+    display: flex; flex-wrap: wrap; gap: 40px 28px;
+    align-items: flex-start;
   }
   .frame {
     display: flex; flex-direction: column;
+    width: 320px;
   }
   .frame-label {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 11px; color: rgba(60,50,40,0.65);
-    margin-bottom: 8px;
+    font-size: 10px; font-weight: 600;
+    letter-spacing: 1.6px; text-transform: uppercase;
+    color: rgba(31,26,21,0.5);
+    margin-bottom: 10px;
   }
   .frame-note {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 11px; color: rgba(60,50,40,0.6);
-    line-height: 1.6; margin-top: 8px;
-    max-width: 320px;
+    font-size: 11px; color: rgba(31,26,21,0.55);
+    line-height: 1.7; margin-top: 14px;
+    border-top: 0.5px solid rgba(31,26,21,0.12);
+    padding-top: 12px;
   }
   .arrow {
     align-self: center;
-    font-size: 22px; color: rgba(60,50,40,0.4);
-    padding: 0 4px;
+    width: 36px; height: 1px;
+    background: rgba(31,26,21,0.3);
+    position: relative;
+    margin-top: 320px;
   }
-  .legend {
-    background: #fef4a8; color: #5a4a2a;
-    padding: 18px 22px; border-radius: 6px;
-    font-size: 13px; line-height: 1.7;
-    box-shadow: 0 4px 14px rgba(0,0,0,0.08);
-    transform: rotate(-1deg);
-    max-width: 320px;
-    margin-top: 32px;
+  .arrow::after {
+    content: '';
+    position: absolute; right: 0; top: -4px;
+    border-left: 6px solid rgba(31,26,21,0.3);
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
   }
-  .legend b { font-size: 14px; }
+  @media (max-width: 900px) {
+    .arrow { display: none; }
+    .page-head { padding: 64px 28px 32px; }
+    .page-title { font-size: 44px; }
+    .section { padding: 40px 28px 56px; }
+  }
 </style>
 </head>
 <body>
@@ -83,19 +130,19 @@
 
 <script type="text/babel">
 const W = 320;
-const H = 680;
+const H = 690;
 
 function Phone({ children }) {
   return (
     <div style={{
       width: W, height: H,
-      background: '#000', borderRadius: 36, padding: 6,
-      boxShadow: '0 20px 50px rgba(0,0,0,0.18), 0 0 0 1px rgba(0,0,0,0.1)',
+      background: '#1F1A15', borderRadius: 38, padding: 5,
+      boxShadow: '0 30px 60px rgba(31,26,21,0.15), 0 0 0 0.5px rgba(31,26,21,0.2)',
       flexShrink: 0,
     }}>
       <div style={{
         width: '100%', height: '100%',
-        background: '#fff', borderRadius: 30, overflow: 'hidden',
+        background: '#F5F1EA', borderRadius: 34, overflow: 'hidden',
         position: 'relative',
       }}>{children}</div>
     </div>
@@ -112,12 +159,15 @@ function Frame({ label, note, children }) {
   );
 }
 
-function Section({ title, subtitle, children }) {
+function Section({ num, title, subtitle, children }) {
   return (
     <section className="section">
       <div className="section-head">
-        <h2 className="section-title">{title}</h2>
-        <div className="section-sub">{subtitle}</div>
+        <div>
+          <h2 className="section-title">{title}</h2>
+          <div className="section-sub">{subtitle}</div>
+        </div>
+        <div className="section-num">{num}</div>
       </div>
       <div className="row">{children}</div>
     </section>
@@ -125,71 +175,73 @@ function Section({ title, subtitle, children }) {
 }
 
 function Arrow() {
-  return <div className="arrow">→</div>;
+  return <div className="arrow"></div>;
 }
 
 function App() {
   return (
     <div>
       <header className="page-head">
-        <h1 className="page-title">MEALINK — Screen Map</h1>
-        <div className="page-sub">iOS app · 全14画面 + 画面遷移 · MVP</div>
-        <div className="legend">
-          <b>📍 遷移概要</b><br/>
-          ① 認証 → ② ホーム<br/>
-          各タブは下部タブバーで往来。<br/>
-          ホーム ↔ 検索 でレシピ詳細 → 献立追加が往復。<br/>
-          記録 → 在庫で追加食材が反映。<br/>
-          マイページ → 設定 → ログアウトで ① へ。
+        <div className="eyebrow">Screen Map · v2</div>
+        <h1 className="page-title">MEALINK<br/>食卓を整える、<br/>iOSアプリ。</h1>
+        <p className="page-sub">
+          冷蔵庫の中身から献立を提案し、栄養と買い物までを繋ぐ。
+          全14画面のデザインと、画面と画面のつながりを書き出しています。
+        </p>
+        <div className="meta-row">
+          <div className="item"><span className="num">14</span><span className="eyebrow">Screens</span></div>
+          <div className="item"><span className="num">06</span><span className="eyebrow">Flows</span></div>
+          <div className="item"><span className="num">05</span><span className="eyebrow">Tabs</span></div>
+          <div className="item"><span className="num">v2</span><span className="eyebrow">Editorial Calm</span></div>
         </div>
       </header>
 
-      <Section title="① 認証 (Magic Link)" subtitle="アプリ起動 → メール認証 → ホームへ">
-        <Frame label="A · メール入力" note="→ 「ログインリンクを送る」で B へ">
+      <Section num="01" title="認証 (Magic Link)" subtitle="アプリ起動 → メール認証 → ホームへ">
+        <Frame label="A · メール入力" note="「ログインリンクを送る」で B へ">
           <AuthScreen />
         </Frame>
         <Arrow />
-        <Frame label="B · 送信完了" note="→ メールのリンクをタップで ② ホーム(空) へ">
+        <Frame label="B · 送信完了" note="メール内リンクをタップで ② ホーム(空) へ">
           <AuthScreen sent />
         </Frame>
       </Section>
 
-      <Section title="② ホームタブ" subtitle="今日の夜ごはん · 在庫ベース提案 · 記録">
-        <Frame label="A · 空状態" note="初回 / 記録直後 · 「献立を探す」で B のシートへ">
+      <Section num="02" title="ホームタブ" subtitle="今日の夜ごはん · 在庫ベースの提案 · 記録">
+        <Frame label="A · 空状態" note="初回 / 記録直後の状態。「献立を探す」で B のシートへ">
           <HomeEmpty />
         </Frame>
         <Arrow />
-        <Frame label="B · レシピを選ぶ" note="提案一覧から選択 → C 献立確定 · ← でホームに戻る">
+        <Frame label="B · レシピを選ぶ" note="検索 + カテゴリ + 作れるフィルタ。選択で C へ">
           <AddRecipeScreen />
         </Frame>
         <Arrow />
-        <Frame label="C · 献立確定" note="「記録する」で完了 · タップで ⑤ レシピ詳細 へ · 「変更」で B 再表示">
+        <Frame label="C · 献立確定" note="タップで ⑤ 詳細へ · 左スワイプで削除 · 「記録する」で完了">
           <HomePlanned />
         </Frame>
       </Section>
 
-      <Section title="③ 在庫タブ" subtitle="冷蔵庫の中身 · 保管場所フィルタ · 賞味期限">
-        <Frame label="A · 在庫一覧" note="アイテムタップで B のシートが下から出現 · 期限警告 ⚠️">
+      <Section num="03" title="在庫タブ" subtitle="冷蔵庫の中身 · 保管場所フィルタ · 賞味期限">
+        <Frame label="A · 在庫一覧" note="アイテムタップで B のシートが下から出現">
           <InventoryScreen />
         </Frame>
         <Arrow />
-        <Frame label="B · 食材詳細 (シート)" note="編集 / 削除 / 使えるレシピへ遷移 · 下スワイプで閉じる">
+        <Frame label="B · 食材詳細" note="編集 / 削除 / 使えるレシピへ遷移。下スワイプで閉じる">
           <IngredientDetailScreen />
         </Frame>
       </Section>
 
-      <Section title="④ 記録タブ" subtitle="食材を在庫に追加 · クイック / 手入力 / レシート (準備中)">
-        <Frame label="A · 追加トップ" note="クイック8種をタップ → B / 「食材を手入力」も B / レシート撮影は準備中">
+      <Section num="04" title="記録タブ" subtitle="食材を在庫に追加 · クイック / 手入力 / レシート">
+        <Frame label="A · 追加トップ" note="クイック食材タップ → B / 「食材を手入力」も B / レシートは準備中">
           <RecordScreen />
         </Frame>
         <Arrow />
-        <Frame label="B · 手入力フォーム" note="名前 / 数量 / 単位 / 保管場所 / 期限 · 「追加する」で ③ 在庫に追加">
+        <Frame label="B · 手入力フォーム" note="名前 / 数量 / 単位 / 保管場所 / 期限 · 「追加する」で ③ 在庫に反映">
           <ManualInputScreen />
         </Frame>
       </Section>
 
-      <Section title="⑤ 検索タブ" subtitle="レシピ検索 · 詳細 · 作り方">
-        <Frame label="A · 検索一覧" note="カテゴリ + 「作れるものだけ」フィルタ · カードタップで B へ">
+      <Section num="05" title="検索タブ" subtitle="レシピ検索 · 詳細 · 作り方">
+        <Frame label="A · 検索一覧" note="カテゴリ + 「作れるものだけ」フィルタ · タップで B へ">
           <SearchScreen />
         </Frame>
         <Arrow />
@@ -197,21 +249,21 @@ function App() {
           <RecipeDetailScreen />
         </Frame>
         <Arrow />
-        <Frame label="C · 作り方 (準備中)" note="ステップ毎の手順 · 次へ / 戻る · 最後で完了 → ② に戻る">
+        <Frame label="C · 作り方" note="ステップ毎の手順 · 次へ / 戻る · 最後で完了 → ② に戻る">
           <RecipeStepsScreen />
         </Frame>
       </Section>
 
-      <Section title="⑥ マイページタブ" subtitle="健康スコア · 栄養 · 今日の食事 · カレンダー · 設定">
-        <Frame label="A · ヘルスログ" note="右上「⚙ 設定」で B · 「食事カレンダー → 開く」で C">
+      <Section num="06" title="マイページタブ" subtitle="健康スコア · 栄養 · 今日の食事 · カレンダー">
+        <Frame label="A · ヘルスログ" note="右上の歯車で B · カレンダー行で C">
           <MyPageScreen />
         </Frame>
         <Arrow />
-        <Frame label="B · 設定" note="通知 / プライバシー / 目標 · 「ログアウト」で ① 認証 へ">
+        <Frame label="B · 設定" note="通知 / プライバシー / 目標 · 「ログアウト」で ① 認証へ">
           <SettingsScreen />
         </Frame>
         <Arrow />
-        <Frame label="C · 食事カレンダー" note="月別表示 · 日付タップで記録済み献立 · 各セルから ⑤ レシピ詳細へ">
+        <Frame label="C · 食事カレンダー" note="月別表示 · 日付タップで記録済み献立 · 詳細へ">
           <CalendarScreen />
         </Frame>
       </Section>
