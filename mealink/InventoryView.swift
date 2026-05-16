@@ -17,7 +17,7 @@ struct InventoryView: View {
 
                 // ── Header ────────────────────────────────────────
                 VStack(alignment: .leading, spacing: 0) {
-                    EyebrowText(text: "Inventory · 在庫")
+                    EyebrowText(text: "Inventory")
                 }
                 .padding(.top, 20)
                 .padding(.horizontal, 22)

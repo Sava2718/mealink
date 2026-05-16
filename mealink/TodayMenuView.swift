@@ -20,13 +20,7 @@ struct TodayMenuView: View {
 
                     // ── Header ────────────────────────────────────────
                     VStack(alignment: .leading, spacing: 0) {
-                        EyebrowText(text: "Browse · 検索")
-
-                        Text("レシピを\n探す。")
-                            .font(.custom("HiraMinProN-W6", size: 28))
-                            .foregroundStyle(Color.ink)
-                            .lineSpacing(4)
-                            .padding(.top, 8)
+                        EyebrowText(text: "Browse")
 
                         // Search bar — underline style
                         HStack(spacing: 10) {
