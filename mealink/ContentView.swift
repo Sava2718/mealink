@@ -158,10 +158,12 @@ private struct HomeView: View {
     @State private var plannedRecipes: [DBRecipeSummaryRow] = []
     @State private var suggestions: [DBRecipeSummaryRow] = []
     @State private var expiringItems: [AggregatedInventoryItem] = []
+    @State private var shoppingItems: [ShoppingListItem] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var isAddingRecipe = false
     @State private var showCalendar = false
+    @State private var showShoppingList = false
 
     // MARK: - Date helpers
 
@@ -170,10 +172,6 @@ private struct HomeView: View {
         fmt.locale = Locale(identifier: "ja_JP")
         fmt.dateFormat = "M月d日 (E)"
         return fmt.string(from: Date())
-    }
-
-    private var dayNumber: String {
-        "\(Calendar.current.component(.day, from: Date()))"
     }
 
     // MARK: - Body
@@ -186,12 +184,31 @@ private struct HomeView: View {
                     // ── Header ──────────────────────────────────────────
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 6) {
-                            EyebrowText(text: eyebrowDate)
+                            Text(eyebrowDate)
+                                .font(.custom("HiraMinProN-W6", size: 18))
+                                .foregroundStyle(Color.ink)
                         }
                         Spacer()
-                        Text(dayNumber)
-                            .font(Typography.dateHuge)
-                            .foregroundStyle(Color.ink.opacity(0.25))
+                        Button {
+                            showShoppingList = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checklist")
+                                    .font(.system(size: 15, weight: .light))
+                                Text("\(shoppingItems.count)")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            .foregroundStyle(Color.ink)
+                            .frame(height: 34)
+                            .padding(.horizontal, 12)
+                            .background(Color.bg)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                    .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("買い物リストを開く")
                     }
                     .padding(.horizontal, 22)
                     .padding(.top, 20)
@@ -475,8 +492,14 @@ private struct HomeView: View {
             .navigationDestination(isPresented: $showCalendar) {
                 CalendarView()
             }
+            .navigationDestination(isPresented: $showShoppingList) {
+                ShoppingListView(items: shoppingItems)
+            }
             .onChange(of: popToRootID) { _, _ in
                 navigationPath = NavigationPath()
+                isAddingRecipe = false
+                showCalendar = false
+                showShoppingList = false
             }
         }
     }
@@ -553,6 +576,7 @@ private struct HomeView: View {
             print("🍽️ [HomeView] Loaded \(plannedRecipes.count) dinner recipes")
 
             suggestions = try await Array(allRecipes.filter { $0.can_cook }.prefix(4))
+            shoppingItems = try await buildShoppingItems(from: plannedRecipes)
 
             let inventory = try await allInventory
             expiringItems = inventory.filter { item in
@@ -565,6 +589,52 @@ private struct HomeView: View {
             print("❌ [HomeView] Error loading data: \(error)")
         }
         isLoading = false
+    }
+
+    private func buildShoppingItems(from recipes: [DBRecipeSummaryRow]) async throws -> [ShoppingListItem] {
+        var grouped: [String: ShoppingListItem] = [:]
+
+        for recipe in recipes {
+            let requirements = try await dataProvider.fetchRecipeRequirements(recipeId: recipe.recipe_id)
+            for requirement in requirements {
+                guard (requirement.shortageAmount ?? 0) > 0 else { continue }
+                guard !isCommonSeasoning(requirement.ingredientName, unit: requirement.requiredUnit) else { continue }
+
+                let key = "\(requirement.ingredientName)|\(requirement.requiredUnit)"
+                let amount = requirement.shortageAmount ?? 0
+                if var existing = grouped[key] {
+                    existing.amount += amount
+                    existing.recipeNames.append(recipe.recipe_name)
+                    grouped[key] = existing
+                } else {
+                    grouped[key] = ShoppingListItem(
+                        name: requirement.ingredientName,
+                        amount: amount,
+                        unit: requirement.requiredUnit,
+                        recipeNames: [recipe.recipe_name]
+                    )
+                }
+            }
+        }
+
+        return grouped.values.sorted { lhs, rhs in
+            lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+    }
+
+    private func isCommonSeasoning(_ name: String, unit: String) -> Bool {
+        unit == "適量"
+            || name.contains("醤油")
+            || name.contains("しょうゆ")
+            || name.contains("塩")
+            || name.contains("こしょう")
+            || name.contains("胡椒")
+            || name.contains("砂糖")
+            || name.contains("みりん")
+            || name.contains("酒")
+            || name.contains("酢")
+            || name.contains("味噌")
+            || name.contains("油")
     }
 
     private func expiryDaysLabel(for item: AggregatedInventoryItem) -> String {
@@ -632,6 +702,153 @@ private struct HomeView: View {
         }
     }
 
+}
+
+// MARK: - Shopping List
+
+private struct ShoppingListItem: Identifiable, Hashable {
+    let id = UUID()
+    let name: String
+    var amount: Double
+    let unit: String
+    var recipeNames: [String]
+
+    var amountText: String {
+        QuantityFormatter.format(amount)
+    }
+
+    var recipeText: String {
+        Array(Set(recipeNames)).sorted().joined(separator: " / ")
+    }
+}
+
+private struct ShoppingListView: View {
+    let items: [ShoppingListItem]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Button { dismiss() } label: {
+                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                            .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                            .frame(width: 32, height: 32)
+                            .overlay(
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 16, weight: .light))
+                                    .foregroundStyle(Color.ink)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    EyebrowText(text: "Shopping list")
+
+                    Spacer()
+
+                    Color.clear.frame(width: 32, height: 32)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 14)
+                .padding(.bottom, 4)
+
+                HairlineView()
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("買い物リスト")
+                        .font(.custom("HiraMinProN-W6", size: 26))
+                        .foregroundStyle(Color.ink)
+                    Text(items.isEmpty ? "今日作るレシピの不足食材はありません" : "\(items.count) items from today's plan")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.sub)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 28)
+                .padding(.bottom, 22)
+
+                if items.isEmpty {
+                    VStack(spacing: 14) {
+                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                            .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                            .frame(width: 52, height: 52)
+                            .overlay(
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 20, weight: .light))
+                                    .foregroundStyle(Color.sage)
+                            )
+                        Text("買い足すものはありません")
+                            .font(.custom("HiraMinProN-W3", size: 15))
+                            .foregroundStyle(Color.sub)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 44)
+                    .padding(.horizontal, 22)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            if index > 0 { HairlineView() }
+                            ShoppingListRow(item: item)
+                        }
+                    }
+                    .padding(.horizontal, 22)
+                }
+            }
+            .padding(.top, Spacing.xl)
+            .padding(.bottom, 100)
+        }
+        .background(Color.bg)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+private struct ShoppingListRow: View {
+    let item: ShoppingListItem
+    @State private var isChecked = false
+
+    var body: some View {
+        Button {
+            isChecked.toggle()
+        } label: {
+            HStack(alignment: .top, spacing: 14) {
+                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                    .fill(isChecked ? Color.ink : Color.clear)
+                    .frame(width: 26, height: 26)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                            .stroke(isChecked ? Color.ink : Color.hairlineStrong, lineWidth: 0.5)
+                    )
+                    .overlay(
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .light))
+                            .foregroundStyle(Color.bg)
+                            .opacity(isChecked ? 1 : 0)
+                    )
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(item.name)
+                        .font(.custom("HiraMinProN-W3", size: 16))
+                        .foregroundStyle(isChecked ? Color.muted : Color.ink)
+                        .strikethrough(isChecked, color: Color.muted)
+                    Text(item.recipeText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.sub)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Text("\(item.amountText)\(item.unit)")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isChecked ? Color.muted : Color.ink)
+            }
+            .padding(.vertical, 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
 }
 
 // MARK: - Other Tab Views
