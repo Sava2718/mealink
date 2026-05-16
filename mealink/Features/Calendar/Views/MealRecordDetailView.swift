@@ -14,62 +14,74 @@ struct MealRecordDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.lg) {
-                    // Date display
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Button { dismiss() } label: {
+                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                            .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                            .frame(width: 32, height: 32)
+                            .overlay(
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 16, weight: .light))
+                                    .foregroundStyle(Color.ink)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    EyebrowText(text: "Meal record")
+
+                    Spacer()
+
+                    Color.clear.frame(width: 32, height: 32)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 14)
+                .padding(.bottom, 4)
+
+                HairlineView()
+
+                VStack(alignment: .leading, spacing: 6) {
+                    EyebrowText(text: "Daily log")
                     if let dateObj = DateFormatterUtil.toDate(date) {
                         Text(DateFormatterUtil.jpMonthDayWeekday.string(from: dateObj))
-                            .font(Typography.sectionTitle)
-                            .foregroundStyle(Color.textColor)
-                            .padding(.horizontal, Spacing.lg)
+                            .font(.custom("HiraMinProN-W6", size: 26))
+                            .foregroundStyle(Color.ink)
                     }
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 28)
+                .padding(.bottom, 22)
 
-                    // Recipes
-                    if viewModel.isLoading {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                    } else if let error = viewModel.errorMessage {
-                        Text(error)
-                            .foregroundColor(.danger)
-                            .font(Typography.body)
-                            .padding()
-                    } else if viewModel.recipes.isEmpty {
-                        VStack(spacing: Spacing.md) {
-                            Image(systemName: "fork.knife.circle")
-                                .font(.system(size: 48))
-                                .foregroundStyle(Color.textLight)
-                            Text("この日の記録はありません")
-                                .font(Typography.body)
-                                .foregroundStyle(Color.textLight)
-                        }
+                if viewModel.isLoading {
+                    ProgressView()
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, Spacing.xxxl)
-                    } else {
-                        VStack(spacing: Spacing.md) {
-                            ForEach(viewModel.recipes, id: \.recipeId) { recipe in
-                                RecipeDetailCard(recipe: recipe)
-                            }
+                } else if let error = viewModel.errorMessage {
+                    ErrorRecordBlock(message: error)
+                        .padding(.horizontal, 22)
+                } else if viewModel.recipes.isEmpty {
+                    EmptyRecordBlock()
+                        .padding(.horizontal, 22)
+                } else {
+                    VStack(spacing: 12) {
+                        ForEach(viewModel.recipes, id: \.recipeId) { recipe in
+                            RecipeDetailCard(recipe: recipe)
                         }
-                        .padding(.horizontal, Spacing.lg)
                     }
-                }
-                .padding(.top, Spacing.xl)
-                .padding(.bottom, 100)
-            }
-            .background(Color.bg)
-            .navigationTitle("食事の記録")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("閉じる") {
-                        dismiss()
-                    }
+                    .padding(.horizontal, 22)
                 }
             }
-            .task {
-                await viewModel.loadRecord(date: date)
-            }
+            .padding(.top, Spacing.xl)
+            .padding(.bottom, 100)
+        }
+        .background(Color.bg)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .task {
+            await viewModel.loadRecord(date: date)
         }
     }
 }
@@ -107,7 +119,7 @@ private struct RecipeDetailCard: View {
     let recipe: MealRecordDetail
 
     var body: some View {
-        HStack(spacing: Spacing.md) {
+        HStack(spacing: 14) {
             // Image
             if let photoUrl = recipe.recipePhotoUrl, let url = URL(string: photoUrl) {
                 AsyncImage(url: url) { phase in
@@ -122,28 +134,31 @@ private struct RecipeDetailCard: View {
                         placeholderGradient
                     }
                 }
-                .frame(width: 80, height: 80)
-                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.md))
+                .frame(width: 76, height: 76)
+                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
             } else {
                 placeholderGradient
-                    .frame(width: 80, height: 80)
-                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.md))
+                    .frame(width: 76, height: 76)
+                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
             }
 
             // Info
             VStack(alignment: .leading, spacing: 6) {
-                Text(recipe.recipeName)
-                    .font(Typography.bodySemibold)
-                    .foregroundStyle(Color.textColor)
+                EyebrowText(text: "Dinner")
 
-                HStack(spacing: 12) {
+                Text(recipe.recipeName)
+                    .font(.custom("HiraMinProN-W6", size: 16))
+                    .foregroundStyle(Color.ink)
+                    .lineLimit(2)
+
+                HStack(spacing: 10) {
                     if let cookTime = recipe.cookTime {
                         HStack(spacing: 4) {
                             Image(systemName: "clock")
                             Text("\(cookTime)分")
                         }
-                        .font(Typography.small)
-                        .foregroundStyle(Color.textLight)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(Color.sub)
                     }
 
                     if let servings = recipe.servings {
@@ -151,23 +166,22 @@ private struct RecipeDetailCard: View {
                             Image(systemName: "person.2")
                             Text("\(servings)人分")
                         }
-                        .font(Typography.small)
-                        .foregroundStyle(Color.textLight)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(Color.sub)
                     }
                 }
             }
 
             Spacer()
         }
-        .padding(Spacing.lg)
-        .background(Color.card)
-        .cornerRadius(CornerRadius.xl)
-        .shadow(
-            color: ShadowStyle.standard.color,
-            radius: ShadowStyle.standard.radius,
-            x: ShadowStyle.standard.x,
-            y: ShadowStyle.standard.y
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.surface)
+        .overlay(
+            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                .stroke(Color.hairlineStrong, lineWidth: 0.5)
         )
+        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
     }
 
     private var placeholderGradient: some View {
@@ -181,5 +195,56 @@ private struct RecipeDetailCard: View {
                 .font(.system(size: 32))
                 .foregroundStyle(Color.primary.opacity(0.5))
         )
+    }
+}
+
+private struct EmptyRecordBlock: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                .frame(width: 52, height: 52)
+                .overlay(
+                    Image(systemName: "fork.knife")
+                        .font(.system(size: 22, weight: .light))
+                        .foregroundStyle(Color.ink)
+                )
+
+            Text("この日の記録はありません")
+                .font(.custom("HiraMinProN-W3", size: 15))
+                .foregroundStyle(Color.sub)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 44)
+        .background(Color.surface)
+        .overlay(
+            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                .stroke(Color.hairlineStrong, lineWidth: 0.5)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+    }
+}
+
+private struct ErrorRecordBlock: View {
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 18, weight: .light))
+                .foregroundStyle(Color.danger)
+
+            Text(message)
+                .font(.custom("HiraMinProN-W3", size: 14))
+                .foregroundStyle(Color.danger)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(16)
+        .background(Color.surface)
+        .overlay(
+            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                .stroke(Color.danger.opacity(0.25), lineWidth: 0.5)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
     }
 }

@@ -102,6 +102,7 @@ struct InventoryView: View {
                             } label: {
                                 InventoryRowView(item: item, index: index)
                                     .padding(.horizontal, 22)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
 
@@ -274,6 +275,8 @@ private struct InventoryRowView: View {
                 .foregroundStyle(Color.muted)
         }
         .padding(.vertical, 18)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
     }
 }
 

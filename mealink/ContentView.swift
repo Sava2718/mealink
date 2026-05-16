@@ -127,7 +127,6 @@ private struct HomeView: View {
     @Binding var selectedTab: Int
     let popToRootID: Int
     private let planRepo = DailyPlanRepository()
-    private let mealRecordRepo = MealRecordRepository()
 
     @State private var navigationPath = NavigationPath()
     @State private var plan: DailyPlan?
@@ -137,7 +136,6 @@ private struct HomeView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var isAddingRecipe = false
-    @State private var showRecordSuccess = false
     @State private var showCalendar = false
 
     // MARK: - Date helpers
@@ -261,9 +259,6 @@ private struct HomeView: View {
                                                     }
                                                 }
 
-                                                Button("食べたことを記録する") { recordMeal() }
-                                                    .buttonStyle(PrimaryButtonStyle())
-                                                    .padding(.top, 8)
                                             }
                                             .padding(.horizontal, 22)
                                             .padding(.top, 14)
@@ -455,11 +450,6 @@ private struct HomeView: View {
             .navigationDestination(isPresented: $showCalendar) {
                 CalendarView()
             }
-            .alert("記録しました", isPresented: $showRecordSuccess) {
-                Button("OK") { }
-            } message: {
-                Text("今日の夜ごはんを記録しました")
-            }
             .onChange(of: popToRootID) { _, _ in
                 navigationPath = NavigationPath()
             }
@@ -617,25 +607,6 @@ private struct HomeView: View {
         }
     }
 
-    private func recordMeal() {
-        print("📝 [HomeView] Recording meal")
-
-        Task {
-            guard let repo = mealRecordRepo else {
-                await MainActor.run { errorMessage = "記録機能が利用できません" }
-                return
-            }
-            do {
-                let todayString = DateFormatterUtil.todayString()
-                let recordId = try await repo.recordMeal(date: todayString, mealSlot: "dinner")
-                print("✅ [HomeView] Meal recorded: \(recordId)")
-                await MainActor.run { showRecordSuccess = true }
-            } catch {
-                await MainActor.run { errorMessage = "記録に失敗しました: \(error.localizedDescription)" }
-                print("❌ [HomeView] Error recording meal: \(error)")
-            }
-        }
-    }
 }
 
 // MARK: - Other Tab Views

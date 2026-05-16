@@ -17,12 +17,15 @@ final class RecipeDetailViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var showSuccessToast = false
+    @Published var showMealRecordedToast = false
     @Published var showFeatureComingSoon = false
+    @Published var isRecordingMeal = false
 
     // MARK: - Dependencies
 
     private let dataProvider: DataProvider
     private var dailyPlanRepo: DailyPlanRepository?
+    private var mealRecordRepo: MealRecordRepository?
 
     // MARK: - Initialization
 
@@ -30,6 +33,7 @@ final class RecipeDetailViewModel: ObservableObject {
         self.dataProvider = dataProvider
         #if canImport(Supabase)
         self.dailyPlanRepo = DailyPlanRepository()
+        self.mealRecordRepo = MealRecordRepository()
         #endif
     }
 
@@ -113,6 +117,33 @@ final class RecipeDetailViewModel: ObservableObject {
     /// Show coming soon alert
     func showComingSoonAlert() {
         showFeatureComingSoon = true
+    }
+
+    /// Record today's dinner after finishing the recipe steps.
+    func recordTodaysDinner() async {
+        guard !isRecordingMeal else { return }
+        guard let recipe else { return }
+        guard let repo = mealRecordRepo else {
+            errorMessage = "記録機能が利用できません"
+            return
+        }
+
+        isRecordingMeal = true
+        defer { isRecordingMeal = false }
+
+        do {
+            let todayString = DateFormatterUtil.todayString()
+            let recordId = try await repo.recordRecipe(date: todayString, mealSlot: "dinner", recipeId: recipe.id)
+            print("✅ [RecipeDetailViewModel] Meal recorded: \(recordId)")
+
+            showMealRecordedToast = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                self?.showMealRecordedToast = false
+            }
+        } catch {
+            print("❌ [RecipeDetailViewModel] Error recording meal: \(error.localizedDescription)")
+            errorMessage = "記録に失敗しました: \(error.localizedDescription)"
+        }
     }
 }
 

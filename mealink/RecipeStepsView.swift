@@ -2,10 +2,16 @@ import SwiftUI
 
 struct RecipeStepsView: View {
     let recipeId: UUID
+    let onComplete: () -> Void
 
     @State private var steps: [RecipeStep] = []
     @State private var isLoading = false
     @State private var activeStepIndex = 0
+
+    init(recipeId: UUID, onComplete: @escaping () -> Void = {}) {
+        self.recipeId = recipeId
+        self.onComplete = onComplete
+    }
 
     private var totalDurationMinutes: Int {
         let totalSeconds = steps.reduce(0) { $0 + ($1.durationSeconds ?? 0) }
@@ -218,8 +224,12 @@ struct RecipeStepsView: View {
             .opacity(activeStepIndex == 0 ? 0.45 : 1)
 
             Button {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                    activeStepIndex = min(activeStepIndex + 1, max(steps.count - 1, 0))
+                if activeStepIndex == steps.count - 1 {
+                    onComplete()
+                } else {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        activeStepIndex = min(activeStepIndex + 1, max(steps.count - 1, 0))
+                    }
                 }
             } label: {
                 Text(activeStepIndex == steps.count - 1 ? "完了" : "次のステップ →")

@@ -204,6 +204,7 @@ private struct MyPageContent: View {
                             .font(.system(size: 13, weight: .light))
                             .foregroundStyle(Color.ink)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 18)
                     .overlay(alignment: .top) {
                         Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
@@ -211,6 +212,7 @@ private struct MyPageContent: View {
                     .overlay(alignment: .bottom) {
                         Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 22)

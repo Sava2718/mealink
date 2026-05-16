@@ -271,7 +271,12 @@ struct ExpiryDateSelectionField: View {
                 guard let s = selectedDateString, let d = DateFormatterUtil.toDate(s) else { return Date() }
                 return d
             },
-            set: { selectedDateString = DateFormatterUtil.toString($0) }
+            set: { date in
+                selectedDateString = DateFormatterUtil.toString(date)
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    isExpanded = false
+                }
+            }
         )
     }
 

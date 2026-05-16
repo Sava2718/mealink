@@ -35,7 +35,12 @@ struct RecipeDetailView: View, Hashable {
                         TitleSection(recipe: recipe)
                         IngredientsSection(recipe: recipe)
                         CTASection(viewModel: viewModel)
-                        RecipeStepsView(recipeId: recipe.id)
+                        RecipeStepsView(
+                            recipeId: recipe.id,
+                            onComplete: {
+                                Task { await viewModel.recordTodaysDinner() }
+                            }
+                        )
                             .padding(.bottom, 80)
                     }
                 }
@@ -44,11 +49,11 @@ struct RecipeDetailView: View, Hashable {
             }
 
             // Toast
-            if viewModel.showSuccessToast {
+            if viewModel.showSuccessToast || viewModel.showMealRecordedToast {
                 VStack {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill").font(.system(size: 14))
-                        Text("今日の献立に追加しました")
+                        Text(viewModel.showMealRecordedToast ? "今日作ったご飯に追加しました" : "今日の献立に追加しました")
                             .font(.system(size: 13, weight: .semibold))
                             .tracking(0.5)
                     }
@@ -62,6 +67,7 @@ struct RecipeDetailView: View, Hashable {
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showSuccessToast)
+                .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showMealRecordedToast)
             }
         }
         .navigationBarHidden(true)
