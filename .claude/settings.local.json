@@ -10,7 +10,8 @@
       "mcp__claude_ai_Supabase__get_logs",
       "Bash(xcrun simctl *)",
       "Bash(find /Users/nawatamiki -name \"*design_handoff*\" -o -name \"*design handoff*\" 2>/dev/null | head -20)",
-      "Read(//Users/nawatamiki/**)"
+      "Read(//Users/nawatamiki/**)",
+      "WebSearch"
     ]
   }
 }

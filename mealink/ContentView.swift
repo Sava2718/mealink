@@ -11,6 +11,7 @@ struct ContentView: View {
     private let dataProvider: any DataProvider = SupabaseProviderFactory.make() ?? MockDataProvider()
     @State private var selectedTab = 0
     @State private var homePopToRootID = 0
+    @State private var searchPopToRootID = 0
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -22,7 +23,7 @@ struct ContentView: View {
                     .tag(1)
                 CaptureView()
                     .tag(2)
-                RecipeRootView(dataProvider: dataProvider)
+                RecipeRootView(dataProvider: dataProvider, popToRootID: searchPopToRootID)
                     .tag(3)
                 MyPageView()
                     .tag(4)
@@ -31,6 +32,7 @@ struct ContentView: View {
 
             AppTabBar(selectedTab: $selectedTab, onSameTabTapped: { tab in
                 if tab == 0 { homePopToRootID += 1 }
+                if tab == 3 { searchPopToRootID += 1 }
             })
         }
         .preferredColorScheme(.light)
@@ -489,7 +491,7 @@ private struct HomeView: View {
 
     @ViewBuilder
     private func recipeThumb(_ recipe: DBRecipeSummaryRow, size: CGFloat = 60) -> some View {
-        if let urlString = recipe.photo_url, let url = URL(string: urlString) {
+        if let urlString = recipe.thumb_url ?? recipe.photo_url, let url = URL(string: urlString) {
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let img):
@@ -644,8 +646,10 @@ private struct CaptureView: View {
 
 private struct RecipeRootView: View {
     let dataProvider: any DataProvider
+    let popToRootID: Int
+
     var body: some View {
-        TodayMenuView(dataProvider: dataProvider)
+        TodayMenuView(dataProvider: dataProvider, popToRootID: popToRootID)
     }
 }
 
@@ -824,7 +828,6 @@ private struct SwipeToDeleteCard<Content: View>: View {
     @State private var offset: CGFloat = 0
     @State private var dragStartOffset: CGFloat = 0
     @State private var suppressTap = false
-    @State private var isDeleting = false
 
     private let revealWidth: CGFloat = 88
     private var isOpen: Bool { offset < -10 }
@@ -832,8 +835,7 @@ private struct SwipeToDeleteCard<Content: View>: View {
     var body: some View {
         ZStack(alignment: .trailing) {
             Button {
-                guard !isDeleting else { return }
-                isDeleting = true
+                close()
                 onDelete()
             } label: {
                 VStack(spacing: 4) {
@@ -850,9 +852,9 @@ private struct SwipeToDeleteCard<Content: View>: View {
                 .background(Color.clay)
             }
             .buttonStyle(.plain)
-            .disabled(!isOpen || isDeleting)
+            .disabled(!isOpen)
             .opacity(isOpen ? 1 : 0)
-            .zIndex(0)
+            .zIndex(3)
 
             content()
                 .contentShape(Rectangle())
@@ -884,6 +886,22 @@ private struct SwipeToDeleteCard<Content: View>: View {
                         }
                     )
                 )
+                .allowsHitTesting(!isOpen)
+
+            if isOpen {
+                HStack(spacing: 0) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            close()
+                        }
+
+                    Color.clear
+                        .frame(width: revealWidth)
+                        .allowsHitTesting(false)
+                }
+                .zIndex(2)
+            }
         }
         .frame(maxWidth: .infinity)
         .clipped()

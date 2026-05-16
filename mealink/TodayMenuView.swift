@@ -2,10 +2,13 @@ import SwiftUI
 
 struct TodayMenuView: View {
     let dataProvider: any DataProvider
+    let popToRootID: Int
 
+    @State private var navigationPath = NavigationPath()
     @State private var recipes: [DBRecipeSummaryRow] = []
     @State private var selectedCategory: String = "すべて"
     @State private var searchText: String = ""
+    @State private var debouncedSearchText: String = ""
     @State private var showCanMakeOnly: Bool = false
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -14,7 +17,7 @@ struct TodayMenuView: View {
     private let categories = ["すべて", "主菜", "副菜", "汁物", "ごはん", "麺類"]
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigationPath) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
 
@@ -138,6 +141,18 @@ struct TodayMenuView: View {
             .navigationDestination(for: DBRecipeSummaryRow.self) { recipe in
                 RecipeDetailView(recipeId: recipe.recipe_id)
             }
+            .onChange(of: popToRootID) { _, _ in
+                navigationPath = NavigationPath()
+                searchFocused = false
+            }
+            .onChange(of: searchText) { _, newValue in
+                Task {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if newValue == searchText {
+                        debouncedSearchText = newValue
+                    }
+                }
+            }
         }
     }
 
@@ -158,7 +173,7 @@ struct TodayMenuView: View {
     // MARK: - Computed
 
     private var filteredRecipes: [DBRecipeSummaryRow] {
-        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = debouncedSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let searchFiltered = trimmed.isEmpty
             ? recipes
             : recipes.filter { $0.recipe_name.localizedCaseInsensitiveContains(trimmed) }
@@ -180,7 +195,7 @@ private struct SearchRecipeCard: View {
         VStack(alignment: .leading, spacing: 0) {
             // Image
             Group {
-                if let urlString = recipe.photo_url, let url = URL(string: urlString) {
+                if let urlString = recipe.thumb_url ?? recipe.photo_url, let url = URL(string: urlString) {
                     AsyncImage(url: url) { phase in
                         switch phase {
                         case .success(let img):

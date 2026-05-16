@@ -109,9 +109,37 @@ struct IngredientDetailView: View {
                 Button {
                     showingAddSheet = true
                 } label: {
-                    Text("この食材を追加")
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 14, weight: .light))
+                            .frame(width: 30, height: 30)
+                            .background(Color.ink)
+                            .foregroundStyle(Color.bg)
+                            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("この食材を追加")
+                                .font(.custom("HiraMinProN-W6", size: 15))
+                                .foregroundStyle(Color.ink)
+                            Text("同じ食材の在庫記録を増やす")
+                                .font(Typography.caption)
+                                .foregroundStyle(Color.sub)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .light))
+                            .foregroundStyle(Color.muted)
+                    }
+                    .padding(14)
+                    .background(Color.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                            .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                    )
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(.plain)
                 .padding(.horizontal, 22)
                 .padding(.top, 28)
                 .padding(.bottom, 40)
@@ -129,7 +157,13 @@ struct IngredientDetailView: View {
             )
         }
         .sheet(isPresented: $showingAddSheet) {
-            AddInventoryRecordView(ingredient: ingredient)
+            AddInventoryRecordView(
+                ingredient: ingredient,
+                onSave: { qty, unit, loc, exp in
+                    Task { await addRecord(quantity: qty, unit: unit, location: loc, expiresAt: exp) }
+                }
+            )
+            .presentationDragIndicator(.hidden)
         }
     }
 
@@ -181,6 +215,39 @@ struct IngredientDetailView: View {
             }
         } catch {
             print("❌ [IngredientDetail] Delete failed:", error)
+        }
+    }
+
+    private func addRecord(quantity: Double, unit: String, location: String, expiresAt: String?) async {
+        guard let repo = SupabaseInventoryRepository() else { return }
+        let request = InventoryInsertRequest(
+            ingredientId: ingredient.id,
+            quantity: quantity,
+            unit: unit,
+            location: location,
+            expiresAt: expiresAt
+        )
+
+        do {
+            try await repo.insertInventory(items: [request])
+            await MainActor.run {
+                records.append(
+                    InventoryItem(
+                        id: UUID(),
+                        ingredientId: ingredient.id,
+                        name: ingredient.name,
+                        quantityLabel: "\(QuantityFormatter.format(quantity))\(unit)",
+                        fill: min(max(quantity / 5.0, 0), 1),
+                        emoji: ingredient.emoji,
+                        category: ingredient.category,
+                        alert: false,
+                        expiresAt: expiresAt,
+                        location: location
+                    )
+                )
+            }
+        } catch {
+            print("❌ [IngredientDetail] Add failed:", error)
         }
     }
 }
@@ -315,8 +382,9 @@ struct EditInventoryRecordView: View {
                 }
             }
             .onAppear {
-                let numericString = record.quantityLabel.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
-                quantity = numericString
+                if let parsedQuantity = QuantityFormatter.parseQuantity(from: record.quantityLabel) {
+                    quantity = QuantityFormatter.format(parsedQuantity)
+                }
                 unit = UnitExtractor.extract(from: record.quantityLabel)
                 location = record.location ?? "冷蔵庫"
                 if let expiryString = record.expiresAt,
@@ -338,52 +406,152 @@ struct EditInventoryRecordView: View {
 
 struct AddInventoryRecordView: View {
     let ingredient: AggregatedInventoryItem
+    let onSave: (Double, String, String, String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var quantity: String = ""
     @State private var unit: String = ""
-    @State private var location: String = "冷蔵庫"
-    @State private var expiresAt: Date = Date()
+    @State private var location: String = "冷蔵"
+    @State private var expiresAt: String?
+
+    private let locations = [("冷蔵", "Fridge"), ("冷凍", "Freezer"), ("常温", "Pantry")]
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("食材") {
-                    HStack {
-                        Text(ingredient.emoji).font(.system(size: 30))
-                        Text(ingredient.name).font(Typography.bodyMedium)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Capsule()
+                    .fill(Color.hairlineStrong)
+                    .frame(width: 32, height: 3)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 14)
+                    .padding(.bottom, 18)
+
+                HStack(alignment: .top, spacing: 14) {
+                    Text(ingredient.emoji)
+                        .font(.system(size: 32))
+                        .frame(width: 48, height: 48)
+                        .background(Color.surface)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                .stroke(Color.hairline, lineWidth: 0.5)
+                        )
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        EyebrowText(text: "Add stock")
+                        Text(ingredient.name)
+                            .font(.custom("HiraMinProN-W6", size: 24))
+                            .foregroundStyle(Color.ink)
                     }
-                }
-                Section("数量") {
-                    TextField("数量", text: $quantity)
-                        .keyboardType(.decimalPad)
-                    TextField("単位", text: $unit)
-                        .onAppear { unit = ingredient.unit }
-                }
-                Section("保管場所") {
-                    Picker("場所", selection: $location) {
-                        Text("冷蔵庫").tag("冷蔵庫")
-                        Text("冷凍庫").tag("冷凍庫")
-                        Text("野菜室").tag("野菜室")
-                        Text("常温").tag("常温")
+
+                    Spacer()
+
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .light))
+                            .foregroundStyle(Color.muted)
+                            .frame(width: 36, height: 36)
                     }
+                    .buttonStyle(.plain)
                 }
-                Section("賞味期限") {
-                    DatePicker("期限", selection: $expiresAt, displayedComponents: .date)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 22)
+
+                HairlineView()
+
+                VStack(alignment: .leading, spacing: 30) {
+                    HStack(alignment: .top, spacing: 28) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            EyebrowText(text: "数量")
+                            TextField("1", text: $quantity)
+                                .keyboardType(.decimalPad)
+                                .font(.custom("HiraMinProN-W3", size: 22))
+                                .foregroundStyle(Color.ink)
+                                .padding(.bottom, 10)
+                                .overlay(alignment: .bottom) {
+                                    Rectangle().fill(Color.ink).frame(height: 0.5)
+                                }
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            EyebrowText(text: "単位")
+                            Menu {
+                                ForEach(["個", "g", "ml", "本", "枚", "パック"], id: \.self) { option in
+                                    Button(option) { unit = option }
+                                }
+                            } label: {
+                                HStack {
+                                    Text(unit.isEmpty ? ingredient.unit : unit)
+                                        .font(.custom("HiraMinProN-W3", size: 22))
+                                        .foregroundStyle(Color.ink)
+                                    Spacer()
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 14, weight: .light))
+                                        .foregroundStyle(Color.muted)
+                                }
+                                .padding(.bottom, 10)
+                                .overlay(alignment: .bottom) {
+                                    Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                                }
+                            }
+                        }
+                        .frame(width: 100)
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        EyebrowText(text: "保管場所")
+                        HStack(spacing: 8) {
+                            ForEach(locations, id: \.0) { loc in
+                                let isSelected = location == loc.0
+                                Button { location = loc.0 } label: {
+                                    VStack(spacing: 3) {
+                                        Text(loc.0)
+                                            .font(.custom("HiraMinProN-W3", size: 15))
+                                            .foregroundStyle(isSelected ? Color.bg : Color.ink)
+                                        Text(loc.1.uppercased())
+                                            .font(.system(size: 9))
+                                            .tracking(0.8)
+                                            .foregroundStyle(isSelected ? Color.bg.opacity(0.7) : Color.muted)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 14)
+                                    .background(isSelected ? Color.ink : Color.clear)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                            .stroke(isSelected ? Color.ink : Color.hairlineStrong, lineWidth: 0.5)
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    ExpiryDateSelectionField(
+                        title: "賞味期限 (任意)",
+                        selectedDateString: $expiresAt
+                    )
+
+                    Button { save() } label: {
+                        Text("在庫に追加する")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(quantity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .opacity(quantity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
                 }
-            }
-            .navigationTitle("在庫を追加")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("キャンセル") { dismiss() }
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("追加") { dismiss() }
-                        .fontWeight(.semibold)
-                        .disabled(quantity.isEmpty)
-                }
+                .padding(.horizontal, 22)
+                .padding(.top, 24)
+                .padding(.bottom, 44)
             }
         }
+        .background(Color.bg)
+        .onAppear {
+            if unit.isEmpty { unit = ingredient.unit }
+        }
+    }
+
+    private func save() {
+        guard let quantityValue = Double(quantity), quantityValue > 0 else { return }
+        onSave(quantityValue, unit.isEmpty ? ingredient.unit : unit, location, expiresAt)
+        dismiss()
     }
 }

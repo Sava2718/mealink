@@ -25,4 +25,24 @@ struct QuantityFormatter {
     static func formatWithUnit(_ quantity: Double, unit: String) -> String {
         return format(quantity) + unit
     }
+
+    /// 数量ラベルから数値部分を取り出す
+    /// 例: "3.0個" → 3.0, "0.5玉" → 0.5, "半玉" → 0.5
+    static func parseQuantity(from label: String) -> Double? {
+        if label.contains("半") {
+            return 0.5
+        }
+
+        let normalized = label
+            .replacingOccurrences(of: "．", with: ".")
+            .replacingOccurrences(of: "，", with: ",")
+
+        let pattern = #"[0-9]+(?:[.,][0-9]+)?"#
+        guard let range = normalized.range(of: pattern, options: .regularExpression) else {
+            return nil
+        }
+
+        let numberString = normalized[range].replacingOccurrences(of: ",", with: ".")
+        return Double(numberString)
+    }
 }

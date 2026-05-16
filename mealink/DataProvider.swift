@@ -16,6 +16,7 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
     let cook_time: Int?
     let servings: Int?
     let photo_url: String?
+    let thumb_url: String?
     let shortage_items_count: Int
     let can_cook: Bool
     let sort_order: Int?  // Optional because rpc_recipe_summary doesn't return it
@@ -30,6 +31,7 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
         case cook_time
         case servings
         case photo_url
+        case thumb_url
         case shortage_items_count
         case can_cook
         case sort_order
@@ -71,6 +73,7 @@ final class MockDataProvider: DataProvider {
                 cook_time: 15,
                 servings: 2,
                 photo_url: nil,
+                thumb_url: nil,
                 shortage_items_count: 1,
                 can_cook: false,
                 sort_order: nil
@@ -117,7 +120,9 @@ final class MockDataProvider: DataProvider {
         let grouped = Dictionary(grouping: items, by: { $0.ingredientId })
 
         return grouped.map { ingredientId, records in
-            let totalQuantity = Double(records.count) // Simplified for mock
+            let totalQuantity = records
+                .compactMap { QuantityFormatter.parseQuantity(from: $0.quantityLabel) }
+                .reduce(0, +)
             let unit = extractUnit(from: records.first?.quantityLabel ?? "")
             let earliestExpiry = records.compactMap { $0.expiresAt }.sorted().first
             let alert = records.contains { $0.alert }
@@ -151,6 +156,7 @@ final class MockDataProvider: DataProvider {
                 cook_time: 15,
                 servings: 2,
                 photo_url: nil,
+                thumb_url: nil,
                 shortage_items_count: 1,
                 can_cook: false,
                 sort_order: 0
@@ -163,6 +169,7 @@ final class MockDataProvider: DataProvider {
                 cook_time: 10,
                 servings: 2,
                 photo_url: nil,
+                thumb_url: nil,
                 shortage_items_count: 0,
                 can_cook: true,
                 sort_order: 1
@@ -175,6 +182,7 @@ final class MockDataProvider: DataProvider {
                 cook_time: 5,
                 servings: 2,
                 photo_url: nil,
+                thumb_url: nil,
                 shortage_items_count: 0,
                 can_cook: true,
                 sort_order: 2
@@ -275,9 +283,7 @@ ingredients:ingredients_id(
             // Calculate total quantity (sum all quantities)
             let totalQuantity = records.compactMap { record -> Double? in
                 // Parse quantity from quantityLabel (e.g., "2個" -> 2.0, "300g" -> 300.0)
-                let label = record.quantityLabel
-                let numericString = label.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
-                return Double(numericString)
+                QuantityFormatter.parseQuantity(from: record.quantityLabel)
             }.reduce(0, +)
 
             // Use unit from first record
@@ -364,9 +370,9 @@ private struct InventoryRow: Decodable {
     func toDomain() -> InventoryItem {
         let qtyLabel: String
         if let quantity, let unit, !unit.isEmpty {
-            qtyLabel = "\(quantity)\(unit)"
+            qtyLabel = QuantityFormatter.formatWithUnit(quantity, unit: unit)
         } else if let quantity {
-            qtyLabel = "\(quantity)"
+            qtyLabel = QuantityFormatter.format(quantity)
         } else {
             qtyLabel = unit ?? ""
         }

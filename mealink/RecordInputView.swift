@@ -15,16 +15,11 @@ struct RecordInputView: View {
 
                 // ── Header ────────────────────────────────────────
                 VStack(alignment: .leading, spacing: 0) {
-                    EyebrowText(text: "Record · 記録")
-                    Text("食材を\n追加する。")
-                        .font(.custom("HiraMinProN-W6", size: 28))
-                        .foregroundStyle(Color.ink)
-                        .lineSpacing(4)
-                        .padding(.top, 8)
+                    EyebrowText(text: "Record")
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 20)
-                .padding(.bottom, 22)
+                .padding(.bottom, 18)
 
                 HairlineView()
 
