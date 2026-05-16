@@ -10,6 +10,9 @@ struct IngredientDetailView: View {
     @State private var records: [InventoryItem]
     @State private var editingRecord: InventoryItem?
     @State private var showingAddSheet = false
+    @State private var relatedRecipes: [DBRecipeSummaryRow] = []
+    @State private var isLoadingRelatedRecipes = false
+    @State private var relatedRecipeError: String?
 
     init(ingredient: AggregatedInventoryItem, dataProvider: any DataProvider) {
         self.ingredient = ingredient
@@ -18,8 +21,9 @@ struct IngredientDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
 
                 // ── Handle bar ─────────────────────────────────────
                 Capsule()
@@ -90,14 +94,38 @@ struct IngredientDetailView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
-                        ForEach(0..<3, id: \.self) { _ in
+                        if isLoadingRelatedRecipes {
+                            ForEach(0..<3, id: \.self) { _ in
+                                RelatedRecipeSkeletonCard()
+                            }
+                        } else if let relatedRecipeError {
+                            Text(relatedRecipeError)
+                                .font(Typography.caption)
+                                .foregroundStyle(Color.clay)
+                                .frame(width: 220, alignment: .leading)
+                                .padding(.vertical, 22)
+                        } else if relatedRecipes.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
                                 RoundedRectangle(cornerRadius: CornerRadius.v2)
-                                    .fill(Color.surfaceSunken)
-                                    .frame(width: 130, height: 88)
-                                Text("準備中")
-                                    .font(Typography.bodySerifSm)
+                                    .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                                    .frame(width: 52, height: 52)
+                                    .overlay(
+                                        Image(systemName: "fork.knife")
+                                            .font(.system(size: 20, weight: .light))
+                                            .foregroundStyle(Color.muted)
+                                    )
+                                Text("この食材を使うレシピはありません")
+                                    .font(.custom("HiraMinProN-W3", size: 13))
                                     .foregroundStyle(Color.sub)
+                            }
+                            .frame(width: 220, alignment: .leading)
+                            .padding(.vertical, 12)
+                        } else {
+                            ForEach(relatedRecipes.prefix(8)) { recipe in
+                                NavigationLink(value: recipe.recipe_id) {
+                                    RelatedRecipeCard(recipe: recipe)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -142,10 +170,15 @@ struct IngredientDetailView: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 22)
                 .padding(.top, 28)
-                .padding(.bottom, 40)
+                    .padding(.bottom, 40)
+                }
             }
+            .background(Color.bg)
+            .navigationDestination(for: UUID.self) { recipeId in
+                RecipeDetailView(recipeId: recipeId)
+            }
+            .toolbar(.hidden, for: .navigationBar)
         }
-        .background(Color.bg)
         .sheet(item: $editingRecord) { record in
             EditInventoryRecordView(
                 record: record,
@@ -164,6 +197,9 @@ struct IngredientDetailView: View {
                 }
             )
             .presentationDragIndicator(.hidden)
+        }
+        .task(id: ingredient.id) {
+            await loadRelatedRecipes()
         }
     }
 
@@ -250,6 +286,50 @@ struct IngredientDetailView: View {
             print("❌ [IngredientDetail] Add failed:", error)
         }
     }
+
+    private func loadRelatedRecipes() async {
+        isLoadingRelatedRecipes = true
+        relatedRecipeError = nil
+
+        do {
+            let recipes = try await dataProvider.fetchRecipeSummary()
+            var matches: [DBRecipeSummaryRow] = []
+
+            for recipe in recipes {
+                let requirements = try await dataProvider.fetchRecipeRequirements(recipeId: recipe.recipe_id)
+                if requirements.contains(where: { matchesIngredientName($0.ingredientName) }) {
+                    matches.append(recipe)
+                }
+            }
+
+            relatedRecipes = matches.sorted {
+                if $0.can_cook != $1.can_cook {
+                    return $0.can_cook && !$1.can_cook
+                }
+                return ($0.shortage_items_count, $0.recipe_name) < ($1.shortage_items_count, $1.recipe_name)
+            }
+        } catch {
+            relatedRecipeError = "レシピを読み込めませんでした"
+            print("❌ [IngredientDetail] Related recipes load failed:", error)
+        }
+
+        isLoadingRelatedRecipes = false
+    }
+
+    private func matchesIngredientName(_ recipeIngredientName: String) -> Bool {
+        let stockName = normalizedIngredientName(ingredient.name)
+        let requirementName = normalizedIngredientName(recipeIngredientName)
+        return stockName == requirementName
+            || stockName.localizedCaseInsensitiveContains(requirementName)
+            || requirementName.localizedCaseInsensitiveContains(stockName)
+    }
+
+    private func normalizedIngredientName(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "　", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }
 
 // MARK: - Detail Record Row
@@ -314,6 +394,91 @@ private struct DetailRecordRow: View {
         let out = DateFormatter()
         out.dateFormat = "yyyy / MM / dd"
         return "Expires \(out.string(from: date))"
+    }
+}
+
+// MARK: - Related Recipe Card
+
+private struct RelatedRecipeCard: View {
+    let recipe: DBRecipeSummaryRow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            recipeImage
+                .frame(width: 148, height: 96)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+
+            VStack(alignment: .leading, spacing: 5) {
+                EyebrowText(text: String.categoryLabel(recipe.category))
+
+                Text(recipe.recipe_name)
+                    .font(.custom("HiraMinProN-W3", size: 13))
+                    .foregroundStyle(Color.ink)
+                    .lineLimit(2)
+                    .lineSpacing(2)
+
+                HStack(spacing: 8) {
+                    Text("\(recipe.cook_time ?? 0) min")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.sub)
+
+                    Spacer(minLength: 0)
+
+                    Text(recipe.can_cook ? "○ Ready" : "- \(recipe.shortage_items_count) items")
+                        .font(.system(size: 9, weight: .semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(recipe.can_cook ? Color.sage : Color.ochre)
+                }
+            }
+            .padding(.top, 10)
+        }
+        .frame(width: 148, alignment: .leading)
+    }
+
+    private var recipeImage: some View {
+        Group {
+            if let urlString = recipe.thumb_url ?? recipe.photo_url, let url = URL(string: urlString) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    default:
+                        placeholder
+                    }
+                }
+            } else {
+                placeholder
+            }
+        }
+    }
+
+    private var placeholder: some View {
+        Color.surfaceSunken
+            .overlay(
+                Image(systemName: "fork.knife")
+                    .font(.system(size: 22, weight: .light))
+                    .foregroundStyle(Color.muted)
+            )
+    }
+}
+
+private struct RelatedRecipeSkeletonCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                .fill(Color.surfaceSunken)
+                .frame(width: 148, height: 96)
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Color.hairline)
+                .frame(width: 88, height: 8)
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Color.hairline)
+                .frame(width: 128, height: 10)
+        }
+        .frame(width: 148, alignment: .leading)
     }
 }
 

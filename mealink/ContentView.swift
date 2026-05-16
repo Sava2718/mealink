@@ -76,43 +76,68 @@ private struct AppTabBar: View {
             HStack(spacing: 0) {
                 ForEach(items, id: \.tag) { item in
                     Button {
-                        if selectedTab == item.tag {
-                            onSameTabTapped(item.tag)
-                        } else {
-                            selectedTab = item.tag
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            if selectedTab == item.tag {
+                                onSameTabTapped(item.tag)
+                            } else {
+                                selectedTab = item.tag
+                            }
                         }
                     } label: {
                         tabLabel(item)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(StaticTabButtonStyle())
                     .frame(maxWidth: .infinity)
+                    .frame(height: 34)
+                    .contentShape(Rectangle())
                 }
             }
-            .padding(.top, 12)
-            .padding(.bottom, 6)
+            .padding(.top, 9)
+            .padding(.bottom, 7)
+            .animation(nil, value: selectedTab)
         }
-        .background(Color.surface.ignoresSafeArea(edges: .bottom))
+        .background(Color.bg.ignoresSafeArea(edges: .bottom))
     }
 
     @ViewBuilder
     private func tabLabel(_ item: TabItem) -> some View {
         let isActive = selectedTab == item.tag
 
-        if item.isCenter {
-            ZStack {
-                Circle()
-                    .fill(Color.ink)
-                    .frame(width: 40, height: 40)
+        ZStack {
+            Color.clear
+                .frame(width: 52, height: 34)
+
+            if item.isCenter {
+                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                    .fill(isActive ? Color.ink : Color.bg)
+                    .frame(width: 42, height: 34)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                            .stroke(isActive ? Color.ink : Color.hairlineStrong, lineWidth: 0.5)
+                    )
+                    .overlay(
+                        Image(systemName: item.icon)
+                            .font(.system(size: 17, weight: .light))
+                            .foregroundStyle(isActive ? Color.bg : Color.ink)
+                            .frame(width: 22, height: 22)
+                    )
+            } else {
                 Image(systemName: item.icon)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.bg)
+                    .font(.system(size: 22, weight: .light))
+                    .foregroundStyle(isActive ? Color.ink : Color.muted)
+                    .frame(width: 42, height: 34)
             }
-            .offset(y: -6)
-        } else {
-            Image(systemName: item.icon)
-                .font(.system(size: 22, weight: isActive ? .medium : .light))
-                .foregroundStyle(isActive ? Color.ink : Color.muted)
         }
+    }
+}
+
+private struct StaticTabButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(1)
+            .scaleEffect(1)
     }
 }
 
