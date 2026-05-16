@@ -12,42 +12,91 @@ struct ContentView: View {
     @State private var selectedTab = 0
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            HomeView(dataProvider: dataProvider, selectedTab: $selectedTab)
-                .tabItem {
-                    Label("ホーム", systemImage: "house")
-                }
-                .tag(0)
+        ZStack(alignment: .bottom) {
+            TabView(selection: $selectedTab) {
+                HomeView(dataProvider: dataProvider, selectedTab: $selectedTab)
+                    .tag(0)
+                InventoryView(dataProvider: dataProvider)
+                    .tag(1)
+                CaptureView()
+                    .tag(2)
+                RecipeRootView(dataProvider: dataProvider)
+                    .tag(3)
+                MyPageView()
+                    .tag(4)
+            }
+            .toolbar(.hidden, for: .tabBar)
 
-            InventoryView(dataProvider: dataProvider)
-                .tabItem {
-                    Label("在庫", systemImage: "cabinet")
-                }
-                .tag(1)
-
-            CaptureView()
-                .tabItem {
-                    Label("記録", systemImage: "plus.circle.fill")
-                }
-                .tag(2)
-
-            RecipeRootView(dataProvider: dataProvider)
-                .tabItem {
-                    Label("検索", systemImage: "magnifyingglass")
-                }
-                .tag(3)
-
-            MyPageView()
-                .tabItem {
-                    Label("マイページ", systemImage: "person.circle")
-                }
-                .tag(4)
+            AppTabBar(selectedTab: $selectedTab)
         }
         .preferredColorScheme(.light)
         .onAppear {
 #if DEBUG
             print("[Supabase] moduleAvailable=\(SupabaseClients.shared.moduleAvailable), isConfigured=\(SupabaseClients.shared.isConfigured)")
 #endif
+        }
+    }
+}
+
+// MARK: - Custom Tab Bar
+
+private struct AppTabBar: View {
+    @Binding var selectedTab: Int
+
+    private struct TabItem {
+        let tag: Int
+        let label: String
+        let icon: String
+        let isCenter: Bool
+    }
+
+    private let items: [TabItem] = [
+        TabItem(tag: 0, label: "ホーム",   icon: "house",            isCenter: false),
+        TabItem(tag: 1, label: "在庫",     icon: "tray.2",           isCenter: false),
+        TabItem(tag: 2, label: "記録",     icon: "plus",             isCenter: true),
+        TabItem(tag: 3, label: "検索",     icon: "magnifyingglass",  isCenter: false),
+        TabItem(tag: 4, label: "マイ",     icon: "person",           isCenter: false),
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HairlineView()
+
+            HStack(spacing: 0) {
+                ForEach(items, id: \.tag) { item in
+                    Button {
+                        selectedTab = item.tag
+                    } label: {
+                        tabLabel(item)
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 6)
+        }
+        .background(Color.surface.ignoresSafeArea(edges: .bottom))
+    }
+
+    @ViewBuilder
+    private func tabLabel(_ item: TabItem) -> some View {
+        let isActive = selectedTab == item.tag
+
+        if item.isCenter {
+            ZStack {
+                Circle()
+                    .fill(Color.ink)
+                    .frame(width: 40, height: 40)
+                Image(systemName: item.icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.bg)
+            }
+            .offset(y: -6)
+        } else {
+            Image(systemName: item.icon)
+                .font(.system(size: 22, weight: isActive ? .medium : .light))
+                .foregroundStyle(isActive ? Color.ink : Color.muted)
         }
     }
 }
