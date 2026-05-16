@@ -801,6 +801,7 @@ private struct SwipeToDeleteCard<Content: View>: View {
                 // UIKit ベースのジェスチャー検出。ScrollView と競合しない。
                 .overlay(
                     HorizontalSwipeDetector(
+                        isOpen: isOpen,
                         onBegan: { dragStartOffset = offset },
                         onChanged: { t in
                             offset = min(0, max(-revealWidth, dragStartOffset + t))
@@ -839,6 +840,7 @@ private struct SwipeToDeleteCard<Content: View>: View {
 // - shouldRecognizeSimultaneously = true → ScrollView / SwiftUI ジェスチャーと共存
 
 private struct HorizontalSwipeDetector: UIViewRepresentable {
+    var isOpen: Bool
     var onBegan: () -> Void
     var onChanged: (CGFloat) -> Void
     var onEnded: (CGFloat, CGFloat) -> Void
@@ -852,7 +854,7 @@ private struct HorizontalSwipeDetector: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.update(onBegan: onBegan, onChanged: onChanged,
+        context.coordinator.update(isOpen: isOpen, onBegan: onBegan, onChanged: onChanged,
                                    onEnded: onEnded, onCancelled: onCancelled)
     }
 
@@ -861,6 +863,7 @@ private struct HorizontalSwipeDetector: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        private var isOpen: Bool = false
         private var onBegan: (() -> Void)?
         private var onChanged: ((CGFloat) -> Void)?
         private var onEnded: ((CGFloat, CGFloat) -> Void)?
@@ -875,10 +878,12 @@ private struct HorizontalSwipeDetector: UIViewRepresentable {
             return g
         }()
 
-        func update(onBegan: @escaping () -> Void,
+        func update(isOpen: Bool,
+                    onBegan: @escaping () -> Void,
                     onChanged: @escaping (CGFloat) -> Void,
                     onEnded: @escaping (CGFloat, CGFloat) -> Void,
                     onCancelled: @escaping () -> Void) {
+            self.isOpen = isOpen
             self.onBegan = onBegan
             self.onChanged = onChanged
             self.onEnded = onEnded
@@ -907,11 +912,12 @@ private struct HorizontalSwipeDetector: UIViewRepresentable {
             }
         }
 
-        // 左方向かつ水平が明確に優勢な場合のみ開始
+        // 水平優勢かつ、左スワイプ or（開いている時の）右スワイプのみ開始
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let pan = g as? UIPanGestureRecognizer else { return true }
             let vel = pan.velocity(in: pan.view)
-            return vel.x < 0 && abs(vel.x) > abs(vel.y) * 2.0
+            guard abs(vel.x) > abs(vel.y) * 2.0 else { return false }
+            return vel.x < 0 || isOpen
         }
 
         // ScrollView / SwiftUI ジェスチャーと同時認識を許可
