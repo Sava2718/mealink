@@ -11,6 +11,7 @@ protocol DataProvider {
 struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
     let recipe_id: UUID
     let recipe_name: String
+    let name_kana: String?
     let cuisine: String?
     let category: String?
     let cook_time: Int?
@@ -19,13 +20,14 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
     let thumb_url: String?
     let shortage_items_count: Int
     let can_cook: Bool
-    let sort_order: Int?  // Optional because rpc_recipe_summary doesn't return it
+    let sort_order: Int?
 
     var id: UUID { recipe_id }
 
     enum CodingKeys: String, CodingKey {
         case recipe_id
         case recipe_name
+        case name_kana
         case cuisine
         case category
         case cook_time
@@ -39,7 +41,7 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
 }
 
 struct DBRecipeRequirementRow: Identifiable, Decodable, Hashable {
-    // JSONに id は無いので計算プロパティで一意キーを生成
+    let ingredientId: UUID?
     let ingredientName: String
     let requiredAmount: Int?
     let requiredUnit: String
@@ -51,6 +53,7 @@ struct DBRecipeRequirementRow: Identifiable, Decodable, Hashable {
     var id: String { "\(ingredientName)|\(requiredUnit)" }
 
     enum CodingKeys: String, CodingKey {
+        case ingredientId = "ingredient_id"
         case ingredientName = "ingredient_name"
         case requiredAmount = "required_amount"
         case requiredUnit = "required_unit"
@@ -68,6 +71,7 @@ final class MockDataProvider: DataProvider {
             DBRecipeSummaryRow(
                 recipe_id: UUID(),
                 recipe_name: "鶏肉と野菜のパステルグリル",
+                name_kana: nil,
                 cuisine: "洋食",
                 category: "main",
                 cook_time: 15,
@@ -84,6 +88,7 @@ final class MockDataProvider: DataProvider {
     func fetchRecipeRequirements(recipeId: UUID) async throws -> [DBRecipeRequirementRow] {
         [
             DBRecipeRequirementRow(
+                ingredientId: nil,
                 ingredientName: "にんじん",
                 requiredAmount: 2,
                 requiredUnit: "本",
@@ -151,6 +156,7 @@ final class MockDataProvider: DataProvider {
             DBRecipeSummaryRow(
                 recipe_id: UUID(),
                 recipe_name: "鶏肉と野菜のパステルグリル",
+                name_kana: nil,
                 cuisine: "洋食",
                 category: "main",
                 cook_time: 15,
@@ -164,6 +170,7 @@ final class MockDataProvider: DataProvider {
             DBRecipeSummaryRow(
                 recipe_id: UUID(),
                 recipe_name: "味噌汁",
+                name_kana: nil,
                 cuisine: nil,
                 category: "soup",
                 cook_time: 10,
@@ -177,6 +184,7 @@ final class MockDataProvider: DataProvider {
             DBRecipeSummaryRow(
                 recipe_id: UUID(),
                 recipe_name: "サラダ",
+                name_kana: nil,
                 cuisine: nil,
                 category: "side",
                 cook_time: 5,

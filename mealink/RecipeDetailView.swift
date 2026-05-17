@@ -31,7 +31,12 @@ struct RecipeDetailView: View, Hashable {
             } else if let recipe = viewModel.recipe {
                 ScrollView {
                     VStack(spacing: 0) {
-                        HeroSection(recipe: recipe, onBack: { dismiss() })
+                        HeroSection(
+                            recipe: recipe,
+                            isFavorited: viewModel.isFavorited,
+                            onBack: { dismiss() },
+                            onFavoriteToggle: { Task { await viewModel.toggleFavorite() } }
+                        )
                         TitleSection(recipe: recipe)
                         IngredientsSection(recipe: recipe)
                         CTASection(viewModel: viewModel)
@@ -82,7 +87,11 @@ struct RecipeDetailView: View, Hashable {
 
 private struct HeroSection: View {
     let recipe: RecipeDetail
+    let isFavorited: Bool
     let onBack: () -> Void
+    let onFavoriteToggle: () -> Void
+
+    @State private var heartScale: CGFloat = 1.0
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -131,14 +140,28 @@ private struct HeroSection: View {
 
                 Spacer()
 
-                Circle()
-                    .fill(Color.ink.opacity(0.55))
-                    .frame(width: 36, height: 36)
-                    .overlay(
-                        Image(systemName: "heart")
-                            .font(.system(size: 16, weight: .light))
-                            .foregroundStyle(Color.bg)
-                    )
+                Button {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
+                        heartScale = 1.35
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        withAnimation(.spring(response: 0.2, dampingFraction: 0.7)) {
+                            heartScale = 1.0
+                        }
+                    }
+                    onFavoriteToggle()
+                } label: {
+                    Circle()
+                        .fill(Color.ink.opacity(0.55))
+                        .frame(width: 36, height: 36)
+                        .overlay(
+                            Image(systemName: isFavorited ? "heart.fill" : "heart")
+                                .font(.system(size: 16, weight: .light))
+                                .foregroundStyle(isFavorited ? Color.clay : Color.bg)
+                                .scaleEffect(heartScale)
+                        )
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 22)
             .padding(.top, 56)
@@ -363,6 +386,25 @@ private struct CTASection: View {
                 Text("作り方を見る ↓")
             }
             .buttonStyle(GhostButtonStyle())
+
+            Button {
+                viewModel.showCookedConfirmation = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle")
+                        .font(.system(size: 15, weight: .light))
+                    Text("作った！")
+                }
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.sage)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .overlay(
+                    RoundedRectangle(cornerRadius: CornerRadius.v2)
+                        .stroke(Color.sage, lineWidth: 0.5)
+                )
+            }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 22)
         .padding(.top, 28)
@@ -370,6 +412,110 @@ private struct CTASection: View {
         .alert("機能は準備中です", isPresented: $viewModel.showFeatureComingSoon) {
             Button("OK") {}
         }
+        .confirmationDialog("このレシピを作りましたか？", isPresented: $viewModel.showCookedConfirmation, titleVisibility: .visible) {
+            Button("はい、作りました！") {
+                Task { await viewModel.deductInventoryAfterCooking() }
+            }
+            Button("キャンセル", role: .cancel) {}
+        }
+        .sheet(isPresented: $viewModel.showCookedResultSheet) {
+            if let result = viewModel.cookedResult {
+                CookedResultSheet(result: result)
+            }
+        }
+    }
+}
+
+// MARK: - Cooked Result Sheet
+
+private struct CookedResultSheet: View {
+    let result: InventoryDeductionResult
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    // Header
+                    VStack(alignment: .leading, spacing: 4) {
+                        EyebrowText(text: "Result")
+                        Text("在庫を更新しました")
+                            .font(.custom("HiraMinProN-W6", size: 22))
+                            .foregroundStyle(Color.ink)
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 28)
+                    .padding(.bottom, 20)
+
+                    HairlineView()
+
+                    // Deducted items
+                    if !result.deducted.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            EyebrowText(text: "使った食材")
+                                .padding(.horizontal, 22)
+                                .padding(.top, 20)
+                                .padding(.bottom, 12)
+
+                            ForEach(Array(result.deducted.enumerated()), id: \.offset) { _, item in
+                                HStack {
+                                    Text(item.name)
+                                        .font(.system(size: 15))
+                                        .foregroundStyle(Color.ink)
+                                    Spacer()
+                                    Text("−\(QuantityFormatter.format(item.deducted)) \(item.unit)")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(Color.sage)
+                                }
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 12)
+                                .overlay(alignment: .top) { HairlineView() }
+                            }
+                        }
+                    }
+
+                    // Missing items
+                    if !result.missing.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            EyebrowText(text: "在庫不足だった食材", color: .ochre)
+                                .padding(.horizontal, 22)
+                                .padding(.top, 24)
+                                .padding(.bottom, 12)
+
+                            ForEach(result.missing, id: \.self) { name in
+                                HStack {
+                                    Image(systemName: "exclamationmark.triangle")
+                                        .font(.system(size: 13, weight: .light))
+                                        .foregroundStyle(Color.ochre)
+                                    Text(name)
+                                        .font(.system(size: 15))
+                                        .foregroundStyle(Color.ink)
+                                    Spacer()
+                                    Text("在庫なし")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Color.ochre)
+                                }
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 12)
+                                .overlay(alignment: .top) { HairlineView() }
+                            }
+                        }
+                    }
+
+                    Spacer(minLength: 40)
+                }
+            }
+            .background(Color.bg)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("閉じる") { dismiss() }
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.ink)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 

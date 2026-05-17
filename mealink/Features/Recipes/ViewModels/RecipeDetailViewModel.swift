@@ -20,12 +20,20 @@ final class RecipeDetailViewModel: ObservableObject {
     @Published var showMealRecordedToast = false
     @Published var showFeatureComingSoon = false
     @Published var isRecordingMeal = false
+    @Published var isFavorited = false
+    @Published var showCookedConfirmation = false
+    @Published var showCookedResultSheet = false
+    @Published var cookedResult: InventoryDeductionResult?
 
     // MARK: - Dependencies
 
     private let dataProvider: DataProvider
     private var dailyPlanRepo: DailyPlanRepository?
     private var mealRecordRepo: MealRecordRepository?
+    #if canImport(Supabase)
+    private var favoriteRepo: FavoriteRepository?
+    private var inventoryDeductionService: InventoryDeductionService?
+    #endif
 
     // MARK: - Initialization
 
@@ -34,6 +42,10 @@ final class RecipeDetailViewModel: ObservableObject {
         #if canImport(Supabase)
         self.dailyPlanRepo = DailyPlanRepository()
         self.mealRecordRepo = MealRecordRepository()
+        if SupabaseClients.shared.client != nil {
+            self.favoriteRepo = FavoriteRepository()
+            self.inventoryDeductionService = InventoryDeductionService()
+        }
         #endif
     }
 
@@ -45,6 +57,26 @@ final class RecipeDetailViewModel: ObservableObject {
     }
 
     // MARK: - Public Methods
+
+    /// Toggle favorite status for current recipe
+    func toggleFavorite() async {
+        guard let recipe = recipe else { return }
+        #if canImport(Supabase)
+        guard let repo = favoriteRepo else { return }
+        let wasOld = isFavorited
+        isFavorited = !wasOld
+        do {
+            if wasOld {
+                try await repo.removeFavorite(recipeId: recipe.id)
+            } else {
+                try await repo.addFavorite(recipeId: recipe.id)
+            }
+        } catch {
+            isFavorited = wasOld
+            print("❌ [RecipeDetailViewModel] Favorite toggle failed: \(error)")
+        }
+        #endif
+    }
 
     /// Load recipe detail with ingredients and stock status
     func loadRecipeDetail(recipeId: UUID) async {
@@ -65,6 +97,7 @@ final class RecipeDetailViewModel: ObservableObject {
             // Map to RecipeDetail model
             let ingredients = requirementsRows.map { row in
                 RecipeIngredientDetail(
+                    ingredientId: row.ingredientId,
                     name: row.ingredientName,
                     requiredAmount: row.requiredAmount != nil ? Double(row.requiredAmount!) : nil,
                     requiredUnit: row.requiredUnit,
@@ -86,6 +119,14 @@ final class RecipeDetailViewModel: ObservableObject {
             )
 
             print("✅ [RecipeDetailViewModel] Loaded recipe: \(summaryRow.recipe_name) with \(ingredients.count) ingredients")
+
+            // Load favorite status
+            #if canImport(Supabase)
+            if let repo = favoriteRepo {
+                let ids = try await repo.fetchFavoritedRecipeIds()
+                isFavorited = ids.contains(recipeId)
+            }
+            #endif
             isLoading = false
         } catch {
             print("❌ [RecipeDetailViewModel] Error loading recipe: \(error.localizedDescription)")
@@ -117,6 +158,21 @@ final class RecipeDetailViewModel: ObservableObject {
     /// Show coming soon alert
     func showComingSoonAlert() {
         showFeatureComingSoon = true
+    }
+
+    /// Deduct ingredients from inventory after cooking
+    func deductInventoryAfterCooking() async {
+        guard let recipe = recipe else { return }
+        #if canImport(Supabase)
+        guard let service = inventoryDeductionService else { return }
+        do {
+            let result = try await service.deduct(recipe: recipe)
+            cookedResult = result
+            showCookedResultSheet = true
+        } catch {
+            errorMessage = "在庫の更新に失敗しました: \(error.localizedDescription)"
+        }
+        #endif
     }
 
     /// Record today's dinner after finishing the recipe steps.

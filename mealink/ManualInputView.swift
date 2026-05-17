@@ -37,6 +37,29 @@ struct ManualInputView: View {
 
                 VStack(alignment: .leading, spacing: 32) {
 
+                    // ── 最近追加した食材 ──────────────────────────
+                    if viewModel.name.isEmpty && !viewModel.recentIngredients.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            EyebrowText(text: "最近追加した食材")
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(viewModel.recentIngredients) { ing in
+                                        Button { viewModel.selectSuggestion(ing) } label: {
+                                            Text(ing.name)
+                                                .font(.system(size: 13))
+                                                .foregroundStyle(Color.ink)
+                                                .padding(.horizontal, 14)
+                                                .padding(.vertical, 8)
+                                                .background(Color.surfaceSunken)
+                                                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // ── 食材名 ────────────────────────────────────
                     VStack(alignment: .leading, spacing: 6) {
                         EyebrowText(text: "食材名")
@@ -196,10 +219,11 @@ struct ManualInputView: View {
             }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showToast)
+        .task { await viewModel.loadRecentIngredients() }
     }
 }
 
-// MARK: - View Model (unchanged)
+// MARK: - View Model
 
 @MainActor
 final class ManualInputViewModel: ObservableObject {
@@ -212,10 +236,17 @@ final class ManualInputViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var showToast = false
     @Published var suggestions: [IngredientSuggestion] = []
+    @Published var recentIngredients: [IngredientSuggestion] = []
 
     private let repository: InventoryRepository? = SupabaseInventoryRepository()
     private var searchTask: Task<Void, Never>?
     private var skipNextNameChange = false
+
+    func loadRecentIngredients() async {
+        guard let repo = repository else { return }
+        let items = (try? await repo.fetchRecentIngredients(limit: 8)) ?? []
+        await MainActor.run { recentIngredients = items }
+    }
 
     func onNameChanged(_ text: String) {
         if skipNextNameChange { skipNextNameChange = false; return }

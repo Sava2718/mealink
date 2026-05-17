@@ -3,6 +3,24 @@ import Foundation
 /// String の拡張ユーティリティ
 extension String {
 
+    // MARK: - Kana Conversion
+
+    /// ひらがな → カタカナに変換（検索用）
+    func toKatakana() -> String {
+        let mutable = NSMutableString(string: self) as CFMutableString
+        CFStringTransform(mutable, nil, kCFStringTransformHiraganaKatakana, false)
+        return mutable as String
+    }
+
+    /// カタカナ → ひらがなに変換
+    func toHiragana() -> String {
+        let mutable = NSMutableString(string: self) as CFMutableString
+        CFStringTransform(mutable, nil, kCFStringTransformHiraganaKatakana, true)
+        return mutable as String
+    }
+
+    // MARK: - Cuisine Normalization
+
     /// 文字列の正規化(空白トリム)
     /// 空の場合は "未分類" を返す
     func normalizedCuisine() -> String {

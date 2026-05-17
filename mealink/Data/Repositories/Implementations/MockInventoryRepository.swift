@@ -32,6 +32,11 @@ final class MockInventoryRepository: InventoryRepository {
 
     // MARK: - InventoryRepository
 
+    func fetchRecentIngredients(limit: Int) async throws -> [IngredientSuggestion] {
+        if shouldThrowError { throw errorToThrow }
+        return Array(mockIngredients.prefix(limit))
+    }
+
     func searchIngredients(keyword: String) async throws -> [IngredientSuggestion] {
         if shouldThrowError {
             throw errorToThrow

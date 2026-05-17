@@ -2,6 +2,7 @@ import Foundation
 
 protocol InventoryRepository {
     func searchIngredients(keyword: String) async throws -> [IngredientSuggestion]
+    func fetchRecentIngredients(limit: Int) async throws -> [IngredientSuggestion]
     func insertUserIngredient(name: String) async throws -> IngredientSuggestion
     func insertInventory(items: [InventoryInsertRequest]) async throws
     func updateInventory(id: UUID, quantity: Double, unit: String, location: String, expiresAt: String?) async throws
@@ -103,6 +104,29 @@ private func devoiceKana(_ input: String) -> String {
             .execute()
         let row: IngredientRow = try decodeResponse(data: response.data)
         return row.toSuggestion()
+    }
+
+    func fetchRecentIngredients(limit: Int) async throws -> [IngredientSuggestion] {
+        let uid = try requireSessionUserId()
+        let response = try await client
+            .from("inventory")
+            .select("ingredients_id, ingredients:ingredients_id(id, name, category, unit)")
+            .eq("user_id", value: uid.uuidString)
+            .order("updated_at", ascending: false)
+            .limit(limit)
+            .execute()
+
+        struct InvWithIngredient: Decodable {
+            let ingredients_id: UUID?
+            let ingredients: IngredientRow?
+        }
+        let rows: [InvWithIngredient] = try decodeResponse(data: response.data)
+        var seen = Set<UUID>()
+        return rows.compactMap { row -> IngredientSuggestion? in
+            guard let ing = row.ingredients, let id = row.ingredients_id else { return nil }
+            guard seen.insert(id).inserted else { return nil }
+            return ing.toSuggestion()
+        }
     }
 
     func insertInventory(items: [InventoryInsertRequest]) async throws {

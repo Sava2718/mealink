@@ -6,6 +6,7 @@ struct TodayMenuView: View {
 
     @State private var navigationPath = NavigationPath()
     @State private var recipes: [DBRecipeSummaryRow] = []
+    @State private var favoritedIds: Set<UUID> = []
     @State private var selectedCategory: String = "すべて"
     @State private var searchText: String = ""
     @State private var debouncedSearchText: String = ""
@@ -13,6 +14,10 @@ struct TodayMenuView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @FocusState private var searchFocused: Bool
+
+    #if canImport(Supabase)
+    private let favoriteRepo = FavoriteRepository()
+    #endif
 
     private let categories = ["すべて", "主菜", "副菜", "汁物", "ごはん", "麺類"]
 
@@ -125,7 +130,11 @@ struct TodayMenuView: View {
                         ) {
                             ForEach(filteredRecipes) { recipe in
                                 NavigationLink(value: recipe) {
-                                    SearchRecipeCard(recipe: recipe)
+                                    SearchRecipeCard(
+                                        recipe: recipe,
+                                        isFavorited: favoritedIds.contains(recipe.recipe_id),
+                                        onFavoriteToggle: { toggleFavorite(recipe.recipe_id) }
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -163,6 +172,9 @@ struct TodayMenuView: View {
         errorMessage = nil
         do {
             recipes = try await dataProvider.fetchRecipeSummary()
+            #if canImport(Supabase)
+            favoritedIds = (try? await favoriteRepo.fetchFavoritedRecipeIds()) ?? []
+            #endif
             isLoading = false
         } catch {
             errorMessage = "レシピの取得に失敗しました。\n\(error.localizedDescription)"
@@ -170,13 +182,35 @@ struct TodayMenuView: View {
         }
     }
 
+    private func toggleFavorite(_ recipeId: UUID) {
+        Task {
+            #if canImport(Supabase)
+            let wasOld = favoritedIds.contains(recipeId)
+            if wasOld {
+                favoritedIds.remove(recipeId)
+                try? await favoriteRepo.removeFavorite(recipeId: recipeId)
+            } else {
+                favoritedIds.insert(recipeId)
+                try? await favoriteRepo.addFavorite(recipeId: recipeId)
+            }
+            #endif
+        }
+    }
+
     // MARK: - Computed
 
     private var filteredRecipes: [DBRecipeSummaryRow] {
         let trimmed = debouncedSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let searchFiltered = trimmed.isEmpty
-            ? recipes
-            : recipes.filter { $0.recipe_name.localizedCaseInsensitiveContains(trimmed) }
+        let searchFiltered: [DBRecipeSummaryRow]
+        if trimmed.isEmpty {
+            searchFiltered = recipes
+        } else {
+            let katakana = trimmed.toKatakana()
+            searchFiltered = recipes.filter { recipe in
+                recipe.recipe_name.localizedCaseInsensitiveContains(trimmed)
+                || (recipe.name_kana?.localizedCaseInsensitiveContains(katakana) == true)
+            }
+        }
 
         let categoryFiltered = selectedCategory == "すべて"
             ? searchFiltered
@@ -190,37 +224,66 @@ struct TodayMenuView: View {
 
 private struct SearchRecipeCard: View {
     let recipe: DBRecipeSummaryRow
+    let isFavorited: Bool
+    let onFavoriteToggle: () -> Void
+
+    @State private var heartScale: CGFloat = 1.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Image
-            Group {
-                if let urlString = recipe.thumb_url ?? recipe.photo_url, let url = URL(string: urlString) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let img):
-                            img.resizable().aspectRatio(contentMode: .fill)
-                        default:
-                            Color.surfaceSunken
-                                .overlay(
-                                    Image(systemName: "fork.knife")
-                                        .font(.system(size: 24))
-                                        .foregroundStyle(Color.muted)
-                                )
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    if let urlString = recipe.thumb_url ?? recipe.photo_url, let url = URL(string: urlString) {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let img):
+                                img.resizable().aspectRatio(contentMode: .fill)
+                            default:
+                                Color.surfaceSunken
+                                    .overlay(
+                                        Image(systemName: "fork.knife")
+                                            .font(.system(size: 24))
+                                            .foregroundStyle(Color.muted)
+                                    )
+                            }
+                        }
+                    } else {
+                        Color.surfaceSunken
+                            .overlay(
+                                Image(systemName: "fork.knife")
+                                    .font(.system(size: 24))
+                                    .foregroundStyle(Color.muted)
+                            )
+                    }
+                }
+                .frame(height: 140)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+
+                // Heart button
+                Button {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
+                        heartScale = 1.3
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        withAnimation(.spring(response: 0.2, dampingFraction: 0.7)) {
+                            heartScale = 1.0
                         }
                     }
-                } else {
-                    Color.surfaceSunken
-                        .overlay(
-                            Image(systemName: "fork.knife")
-                                .font(.system(size: 24))
-                                .foregroundStyle(Color.muted)
-                        )
+                    onFavoriteToggle()
+                } label: {
+                    Image(systemName: isFavorited ? "heart.fill" : "heart")
+                        .font(.system(size: 13, weight: .light))
+                        .foregroundStyle(isFavorited ? Color.clay : Color.muted)
+                        .scaleEffect(heartScale)
+                        .padding(7)
+                        .background(Color.bg.opacity(0.85))
+                        .clipShape(Circle())
+                        .padding(6)
                 }
+                .buttonStyle(.plain)
             }
-            .frame(height: 140)
-            .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
 
             // Info
             VStack(alignment: .leading, spacing: 4) {

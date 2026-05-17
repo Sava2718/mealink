@@ -128,6 +128,7 @@ struct RecipeDetail {
 /// Ingredient detail with stock status
 struct RecipeIngredientDetail: Identifiable {
     let id = UUID()
+    let ingredientId: UUID?
     let name: String
     let requiredAmount: Double?
     let requiredUnit: String
@@ -161,6 +162,22 @@ enum IngredientStatus {
     case missing    // ✗ red - need to buy
     case seasoning  // 調 gray - seasoning/condiment
     case unknown    // default state
+}
+
+// MARK: - Favorite Model
+
+struct Favorite: Identifiable, Decodable {
+    let id: UUID
+    let userId: UUID
+    let sourceRecipeId: UUID?
+    let favoritedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case sourceRecipeId = "source_recipe_id"
+        case favoritedAt = "favorited_at"
+    }
 }
 
 // MARK: - Meal Record Models

@@ -4,6 +4,7 @@ import SwiftUI
 
 struct InventoryView: View {
     let dataProvider: any DataProvider
+    var popToRootID: Int = 0
 
     @State private var aggregatedItems: [AggregatedInventoryItem] = []
     @State private var activeLocation: LocationFilter = .all
@@ -127,6 +128,9 @@ struct InventoryView: View {
             if oldValue != nil && newValue == nil {
                 Task { await load() }
             }
+        }
+        .onChange(of: popToRootID) { _, _ in
+            selectedIngredient = nil
         }
     }
 
