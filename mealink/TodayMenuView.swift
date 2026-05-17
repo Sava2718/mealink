@@ -129,14 +129,12 @@ struct TodayMenuView: View {
                             spacing: 24
                         ) {
                             ForEach(filteredRecipes) { recipe in
-                                NavigationLink(value: recipe) {
-                                    SearchRecipeCard(
-                                        recipe: recipe,
-                                        isFavorited: favoritedIds.contains(recipe.recipe_id),
-                                        onFavoriteToggle: { toggleFavorite(recipe.recipe_id) }
-                                    )
-                                }
-                                .buttonStyle(.plain)
+                                SearchRecipeCard(
+                                    recipe: recipe,
+                                    isFavorited: favoritedIds.contains(recipe.recipe_id),
+                                    onOpen: { navigationPath.append(recipe) },
+                                    onFavoriteToggle: { toggleFavorite(recipe.recipe_id) }
+                                )
                             }
                         }
                         .padding(.horizontal, 22)
@@ -147,6 +145,9 @@ struct TodayMenuView: View {
             }
             .background(Color.bg)
             .task { await load() }
+            .onAppear {
+                Task { await refreshFavorites() }
+            }
             .navigationDestination(for: DBRecipeSummaryRow.self) { recipe in
                 RecipeDetailView(recipeId: recipe.recipe_id)
             }
@@ -188,13 +189,33 @@ struct TodayMenuView: View {
             let wasOld = favoritedIds.contains(recipeId)
             if wasOld {
                 favoritedIds.remove(recipeId)
-                try? await favoriteRepo.removeFavorite(recipeId: recipeId)
+                do {
+                    try await favoriteRepo.removeFavorite(recipeId: recipeId)
+                } catch {
+                    favoritedIds.insert(recipeId)
+                    print("❌ [TodayMenuView] Favorite remove failed: \(error)")
+                }
             } else {
                 favoritedIds.insert(recipeId)
-                try? await favoriteRepo.addFavorite(recipeId: recipeId)
+                do {
+                    try await favoriteRepo.addFavorite(recipeId: recipeId)
+                } catch {
+                    favoritedIds.remove(recipeId)
+                    print("❌ [TodayMenuView] Favorite add failed: \(error)")
+                }
             }
             #endif
         }
+    }
+
+    private func refreshFavorites() async {
+        #if canImport(Supabase)
+        do {
+            favoritedIds = try await favoriteRepo.fetchFavoritedRecipeIds()
+        } catch {
+            print("❌ [TodayMenuView] Favorite refresh failed: \(error)")
+        }
+        #endif
     }
 
     // MARK: - Computed
@@ -225,6 +246,7 @@ struct TodayMenuView: View {
 private struct SearchRecipeCard: View {
     let recipe: DBRecipeSummaryRow
     let isFavorited: Bool
+    let onOpen: () -> Void
     let onFavoriteToggle: () -> Void
 
     @State private var heartScale: CGFloat = 1.0
@@ -260,6 +282,8 @@ private struct SearchRecipeCard: View {
                 .frame(height: 140)
                 .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onOpen)
 
                 // Heart button
                 Button {
@@ -316,6 +340,8 @@ private struct SearchRecipeCard: View {
                 }
                 .padding(.top, 6)
             }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onOpen)
         }
     }
 }

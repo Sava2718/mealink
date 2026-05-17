@@ -24,6 +24,7 @@ final class RecipeDetailViewModel: ObservableObject {
     @Published var showCookedConfirmation = false
     @Published var showCookedResultSheet = false
     @Published var cookedResult: InventoryDeductionResult?
+    @Published var isFavoriteUpdating = false
 
     // MARK: - Dependencies
 
@@ -60,11 +61,14 @@ final class RecipeDetailViewModel: ObservableObject {
 
     /// Toggle favorite status for current recipe
     func toggleFavorite() async {
+        guard !isFavoriteUpdating else { return }
         guard let recipe = recipe else { return }
         #if canImport(Supabase)
         guard let repo = favoriteRepo else { return }
         let wasOld = isFavorited
+        isFavoriteUpdating = true
         isFavorited = !wasOld
+        defer { isFavoriteUpdating = false }
         do {
             if wasOld {
                 try await repo.removeFavorite(recipeId: recipe.id)

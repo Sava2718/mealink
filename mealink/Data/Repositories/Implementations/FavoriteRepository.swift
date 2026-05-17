@@ -14,20 +14,26 @@ final class FavoriteRepository {
     // MARK: - Public Methods
 
     func addFavorite(recipeId: UUID) async throws {
-        guard let client else { return }
+        guard let client else { throw FavoriteRepositoryError.clientUnavailable }
+        guard let userId = client.auth.currentUser?.id else { throw FavoriteRepositoryError.userNotAuthenticated }
         struct Payload: Encodable {
+            let user_id: UUID
             let source_recipe_id: UUID
         }
         try await client
             .from("favorites")
-            .insert(Payload(source_recipe_id: recipeId))
+            .upsert(
+                Payload(user_id: userId, source_recipe_id: recipeId),
+                onConflict: "user_id,source_recipe_id",
+                returning: .minimal
+            )
             .execute()
         print("✅ [FavoriteRepository] Added favorite: \(recipeId)")
     }
 
     func removeFavorite(recipeId: UUID) async throws {
-        guard let client else { return }
-        guard let userId = client.auth.currentUser?.id else { return }
+        guard let client else { throw FavoriteRepositoryError.clientUnavailable }
+        guard let userId = client.auth.currentUser?.id else { throw FavoriteRepositoryError.userNotAuthenticated }
         try await client
             .from("favorites")
             .delete()
@@ -38,10 +44,12 @@ final class FavoriteRepository {
     }
 
     func fetchFavoritedRecipeIds() async throws -> Set<UUID> {
-        guard let client, client.auth.currentUser != nil else { return [] }
+        guard let client else { throw FavoriteRepositoryError.clientUnavailable }
+        guard let userId = client.auth.currentUser?.id else { return [] }
         let response = try await client
             .from("favorites")
             .select("source_recipe_id")
+            .eq("user_id", value: userId.uuidString)
             .not("source_recipe_id", operator: .is, value: "null")
             .execute()
 
@@ -55,6 +63,20 @@ final class FavoriteRepository {
     func fetchFavoriteRecipes(allRecipes: [DBRecipeSummaryRow]) async throws -> [DBRecipeSummaryRow] {
         let ids = try await fetchFavoritedRecipeIds()
         return allRecipes.filter { ids.contains($0.recipe_id) }
+    }
+}
+
+enum FavoriteRepositoryError: LocalizedError {
+    case clientUnavailable
+    case userNotAuthenticated
+
+    var errorDescription: String? {
+        switch self {
+        case .clientUnavailable:
+            return "Supabaseクライアントが利用できません"
+        case .userNotAuthenticated:
+            return "ログインが必要です"
+        }
     }
 }
 #endif
