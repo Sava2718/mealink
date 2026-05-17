@@ -25,6 +25,7 @@ final class RecipeDetailViewModel: ObservableObject {
     @Published var showCookedResultSheet = false
     @Published var cookedResult: InventoryDeductionResult?
     @Published var isFavoriteUpdating = false
+    @Published var isCompletingCooking = false
 
     // MARK: - Dependencies
 
@@ -177,6 +178,31 @@ final class RecipeDetailViewModel: ObservableObject {
             errorMessage = "在庫の更新に失敗しました: \(error.localizedDescription)"
         }
         #endif
+    }
+
+    /// Complete cooking from the final recipe step: deduct inventory and record today's dinner.
+    func completeCooking() async {
+        guard !isCompletingCooking else { return }
+        guard let recipe else { return }
+
+        isCompletingCooking = true
+        defer { isCompletingCooking = false }
+
+        #if canImport(Supabase)
+        if let service = inventoryDeductionService {
+            do {
+                let result = try await service.deduct(recipe: recipe)
+                cookedResult = result
+                showCookedResultSheet = true
+            } catch {
+                print("❌ [RecipeDetailViewModel] Error deducting inventory: \(error.localizedDescription)")
+                errorMessage = "在庫の更新に失敗しました: \(error.localizedDescription)"
+                return
+            }
+        }
+        #endif
+
+        await recordTodaysDinner()
     }
 
     /// Record today's dinner after finishing the recipe steps.

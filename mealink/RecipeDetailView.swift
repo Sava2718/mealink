@@ -43,7 +43,7 @@ struct RecipeDetailView: View, Hashable {
                         RecipeStepsView(
                             recipeId: recipe.id,
                             onComplete: {
-                                Task { await viewModel.recordTodaysDinner() }
+                                viewModel.showCookedConfirmation = true
                             }
                         )
                             .padding(.bottom, 80)
@@ -74,13 +74,110 @@ struct RecipeDetailView: View, Hashable {
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showSuccessToast)
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showMealRecordedToast)
             }
+
+            if viewModel.showCookedConfirmation {
+                CookedConfirmationOverlay(
+                    isProcessing: viewModel.isCompletingCooking,
+                    onConfirm: {
+                        viewModel.showCookedConfirmation = false
+                        Task { await viewModel.completeCooking() }
+                    },
+                    onCancel: {
+                        viewModel.showCookedConfirmation = false
+                    }
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                .zIndex(10)
+            }
         }
         .navigationBarHidden(true)
+        .animation(.easeInOut(duration: 0.18), value: viewModel.showCookedConfirmation)
+        .sheet(isPresented: $viewModel.showCookedResultSheet) {
+            if let result = viewModel.cookedResult {
+                CookedResultSheet(result: result)
+            }
+        }
         .task { await viewModel.loadRecipeDetail(recipeId: recipeId) }
     }
 
     static func == (lhs: RecipeDetailView, rhs: RecipeDetailView) -> Bool { lhs.recipeId == rhs.recipeId }
     func hash(into hasher: inout Hasher) { hasher.combine(recipeId) }
+}
+
+// MARK: - Cooked Confirmation Overlay
+
+private struct CookedConfirmationOverlay: View {
+    let isProcessing: Bool
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.ink.opacity(0.34)
+                .ignoresSafeArea()
+                .onTapGesture {
+                    if !isProcessing { onCancel() }
+                }
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 14) {
+                    RoundedRectangle(cornerRadius: CornerRadius.v2)
+                        .fill(Color.surfaceSunken)
+                        .frame(width: 42, height: 42)
+                        .overlay(
+                            Image(systemName: "checkmark.circle")
+                                .font(.system(size: 20, weight: .light))
+                                .foregroundStyle(Color.sage)
+                        )
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        EyebrowText(text: "Complete")
+                        Text("本当に作りましたか？")
+                            .font(.custom("HiraMinProN-W6", size: 22))
+                            .foregroundStyle(Color.ink)
+                    }
+                }
+
+                Text("「はい」を押すと、使った食材を在庫から減らして、今日作った料理としてカレンダーに記録します。")
+                    .font(.custom("HiraMinProN-W3", size: 14))
+                    .foregroundStyle(Color.sub)
+                    .lineSpacing(5)
+                    .padding(.top, 18)
+
+                HairlineView()
+                    .padding(.vertical, 22)
+
+                HStack(spacing: 10) {
+                    Button("キャンセル") {
+                        onCancel()
+                    }
+                    .buttonStyle(GhostButtonStyle())
+                    .disabled(isProcessing)
+
+                    Button {
+                        onConfirm()
+                    } label: {
+                        if isProcessing {
+                            ProgressView()
+                                .tint(Color.bg)
+                        } else {
+                            Text("はい")
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(isProcessing)
+                }
+            }
+            .padding(22)
+            .background(Color.bg)
+            .overlay(
+                RoundedRectangle(cornerRadius: CornerRadius.sheet)
+                    .stroke(Color.hairlineStrong, lineWidth: 0.5)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.sheet))
+            .padding(.horizontal, 22)
+        }
+    }
 }
 
 // MARK: - Hero Section
@@ -386,42 +483,12 @@ private struct CTASection: View {
                 Text("作り方を見る ↓")
             }
             .buttonStyle(GhostButtonStyle())
-
-            Button {
-                viewModel.showCookedConfirmation = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle")
-                        .font(.system(size: 15, weight: .light))
-                    Text("作った！")
-                }
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.sage)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .overlay(
-                    RoundedRectangle(cornerRadius: CornerRadius.v2)
-                        .stroke(Color.sage, lineWidth: 0.5)
-                )
-            }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 22)
         .padding(.top, 28)
         .padding(.bottom, 36)
         .alert("機能は準備中です", isPresented: $viewModel.showFeatureComingSoon) {
             Button("OK") {}
-        }
-        .confirmationDialog("このレシピを作りましたか？", isPresented: $viewModel.showCookedConfirmation, titleVisibility: .visible) {
-            Button("はい、作りました！") {
-                Task { await viewModel.deductInventoryAfterCooking() }
-            }
-            Button("キャンセル", role: .cancel) {}
-        }
-        .sheet(isPresented: $viewModel.showCookedResultSheet) {
-            if let result = viewModel.cookedResult {
-                CookedResultSheet(result: result)
-            }
         }
     }
 }

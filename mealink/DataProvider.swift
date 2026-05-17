@@ -131,6 +131,7 @@ final class MockDataProvider: DataProvider {
             let unit = extractUnit(from: records.first?.quantityLabel ?? "")
             let earliestExpiry = records.compactMap { $0.expiresAt }.sorted().first
             let alert = records.contains { $0.alert }
+                || earliestExpiry.map(ExpiryDateFormatter.isExpiringSoon) == true
 
             return AggregatedInventoryItem(
                 id: ingredientId,
@@ -300,8 +301,9 @@ ingredients:ingredients_id(
             // Find earliest expiration date
             let earliestExpiry = records.compactMap { $0.expiresAt }.sorted().first
 
-            // Check if any record has alert status
-            let alert = records.contains { $0.alert } || isExpiringSoon(expiresAt: earliestExpiry)
+            // Check if any record has alert status or expires within 3 days.
+            let alert = records.contains { $0.alert }
+                || earliestExpiry.map(ExpiryDateFormatter.isExpiringSoon) == true
 
             return AggregatedInventoryItem(
                 id: ingredientId,
@@ -320,19 +322,6 @@ ingredients:ingredients_id(
 
     private func extractUnit(from label: String) -> String {
         return UnitExtractor.extract(from: label)
-    }
-
-    private func isExpiringSoon(expiresAt: String?) -> Bool {
-        guard let expiresAt else { return false }
-
-        // Parse ISO8601 date string
-        let formatter = ISO8601DateFormatter()
-        guard let expiryDate = formatter.date(from: expiresAt) else { return false }
-
-        // Check if expiring within 3 days
-        let now = Date()
-        let threeDaysFromNow = Calendar.current.date(byAdding: .day, value: 3, to: now) ?? now
-        return expiryDate <= threeDaysFromNow
     }
 
     func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow] {

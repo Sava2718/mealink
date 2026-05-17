@@ -152,7 +152,11 @@ struct InventoryView: View {
     }
 
     private var expiringItemsCount: Int {
-        filteredItems.filter { $0.alert }.count
+        filteredItems.filter(isExpiringItem).count
+    }
+
+    private func isExpiringItem(_ item: AggregatedInventoryItem) -> Bool {
+        item.alert || item.earliestExpiry.map(ExpiryDateFormatter.isExpiringSoon) == true
     }
 
     private func itemCount(for location: LocationFilter) -> Int {
@@ -212,6 +216,10 @@ private struct InventoryRowView: View {
     let item: AggregatedInventoryItem
     let index: Int
 
+    private var isExpiring: Bool {
+        item.alert || item.earliestExpiry.map(ExpiryDateFormatter.isExpiringSoon) == true
+    }
+
     var body: some View {
         HStack(spacing: 16) {
             // Index number
@@ -256,8 +264,8 @@ private struct InventoryRowView: View {
 
                     if let expiry = item.earliestExpiry {
                         Text(ExpiryDateFormatter.formatExpiry(expiry))
-                            .font(.system(size: 11, weight: item.alert ? .semibold : .regular))
-                            .foregroundStyle(item.alert ? Color.ochre : Color.sub)
+                            .font(.system(size: 11, weight: isExpiring ? .semibold : .regular))
+                            .foregroundStyle(isExpiring ? Color.ochre : Color.sub)
                     } else {
                         Text("—")
                             .font(.system(size: 11))
@@ -268,7 +276,7 @@ private struct InventoryRowView: View {
 
             Spacer()
 
-            if item.alert {
+            if isExpiring {
                 Circle()
                     .fill(Color.ochre)
                     .frame(width: 6, height: 6)
