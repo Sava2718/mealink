@@ -1013,7 +1013,18 @@ private struct AddRecipeView: View {
         if trimmed.isEmpty {
             searchFiltered = recipes
         } else {
-            searchFiltered = recipes.filter { $0.recipe_name.localizedCaseInsensitiveContains(trimmed) }
+            let queryKeys = recipeSearchKeys(trimmed)
+            searchFiltered = recipes.filter { recipe in
+                recipeSearchKeys(recipe.recipe_name).contains { candidate in
+                    queryKeys.contains { query in
+                        candidate.contains(query)
+                    }
+                } || recipeSearchKeys(recipe.name_kana ?? "").contains { candidate in
+                    queryKeys.contains { query in
+                        candidate.contains(query)
+                    }
+                }
+            }
         }
 
         // Category filter
@@ -1036,6 +1047,25 @@ private struct AddRecipeView: View {
 
     private func normalizedCuisine(_ cuisine: String?) -> String {
         return String.normalizedCuisine(cuisine)
+    }
+
+    private func recipeSearchKeys(_ text: String) -> [String] {
+        let alias = text
+            .replacingOccurrences(of: "鮭", with: "さけ")
+            .replacingOccurrences(of: "塩", with: "しお")
+            .replacingOccurrences(of: "焼き", with: "やき")
+            .replacingOccurrences(of: "焼", with: "やき")
+        let normalized = alias.searchNormalized()
+        let hiragana = normalized.toHiragana().searchNormalized()
+        let katakana = normalized.toKatakana().searchNormalized()
+        return Array(Set([
+            normalized,
+            hiragana,
+            katakana,
+            normalized.removingLongVowels(),
+            hiragana.removingLongVowels(),
+            katakana.removingLongVowels()
+        ].filter { !$0.isEmpty }))
     }
 }
 

@@ -226,10 +226,13 @@ struct TodayMenuView: View {
         if trimmed.isEmpty {
             searchFiltered = recipes
         } else {
-            let katakana = trimmed.toKatakana()
+            let queryKeys = searchKeys(for: trimmed)
             searchFiltered = recipes.filter { recipe in
-                recipe.recipe_name.localizedCaseInsensitiveContains(trimmed)
-                || (recipe.name_kana?.localizedCaseInsensitiveContains(katakana) == true)
+                recipeSearchKeys(recipe).contains { candidate in
+                    queryKeys.contains { query in
+                        candidate.contains(query)
+                    }
+                }
             }
         }
 
@@ -238,6 +241,35 @@ struct TodayMenuView: View {
             : searchFiltered.filter { String.categoryLabel($0.category) == selectedCategory }
 
         return showCanMakeOnly ? categoryFiltered.filter { $0.can_cook } : categoryFiltered
+    }
+
+    private func recipeSearchKeys(_ recipe: DBRecipeSummaryRow) -> [String] {
+        var values = searchKeys(for: recipe.recipe_name)
+        if let nameKana = recipe.name_kana {
+            values.append(contentsOf: searchKeys(for: nameKana))
+        }
+        values.append(contentsOf: searchKeys(for: recipeNameReadingAlias(recipe.recipe_name)))
+        return Array(Set(values.filter { !$0.isEmpty }))
+    }
+
+    private func searchKeys(for text: String) -> [String] {
+        let normalized = text.searchNormalized()
+        let hiragana = normalized.toHiragana().searchNormalized()
+        let katakana = normalized.toKatakana().searchNormalized()
+        let noLongVowel = [
+            normalized.removingLongVowels(),
+            hiragana.removingLongVowels(),
+            katakana.removingLongVowels()
+        ]
+        return Array(Set(([normalized, hiragana, katakana] + noLongVowel).filter { !$0.isEmpty }))
+    }
+
+    private func recipeNameReadingAlias(_ name: String) -> String {
+        name
+            .replacingOccurrences(of: "鮭", with: "さけ")
+            .replacingOccurrences(of: "塩", with: "しお")
+            .replacingOccurrences(of: "焼き", with: "やき")
+            .replacingOccurrences(of: "焼", with: "やき")
     }
 }
 

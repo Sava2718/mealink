@@ -19,6 +19,20 @@ extension String {
         return mutable as String
     }
 
+    /// 検索用に大小・全半角・空白をならす
+    func searchNormalized() -> String {
+        folding(options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive], locale: Locale(identifier: "ja_JP"))
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "　", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 「ハンバーグ」と「はんばーぐ」などの長音表記揺れを吸収する
+    func removingLongVowels() -> String {
+        replacingOccurrences(of: "ー", with: "")
+            .replacingOccurrences(of: "ｰ", with: "")
+    }
+
     // MARK: - Cuisine Normalization
 
     /// 文字列の正規化(空白トリム)
