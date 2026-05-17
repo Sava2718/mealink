@@ -14,7 +14,6 @@ struct ContentView: View {
     @State private var inventoryPopToRootID = 0
     @State private var recordPopToRootID = 0
     @State private var searchPopToRootID = 0
-    @State private var favoritesPopToRootID = 0
     @State private var myPagePopToRootID = 0
 
     var body: some View {
@@ -29,10 +28,8 @@ struct ContentView: View {
                     .tag(2)
                 RecipeRootView(dataProvider: dataProvider, popToRootID: searchPopToRootID)
                     .tag(3)
-                FavoritesView(dataProvider: dataProvider, popToRootID: favoritesPopToRootID)
+                MyPageView(dataProvider: dataProvider, popToRootID: myPagePopToRootID)
                     .tag(4)
-                MyPageView(popToRootID: myPagePopToRootID)
-                    .tag(5)
             }
             .toolbar(.hidden, for: .tabBar)
 
@@ -41,8 +38,7 @@ struct ContentView: View {
                 if tab == 1 { inventoryPopToRootID += 1 }
                 if tab == 2 { recordPopToRootID += 1 }
                 if tab == 3 { searchPopToRootID += 1 }
-                if tab == 4 { favoritesPopToRootID += 1 }
-                if tab == 5 { myPagePopToRootID += 1 }
+                if tab == 4 { myPagePopToRootID += 1 }
             })
         }
         .preferredColorScheme(.light)
@@ -72,8 +68,7 @@ private struct AppTabBar: View {
         TabItem(tag: 1, label: "在庫",     icon: "tray.2",           isCenter: false),
         TabItem(tag: 2, label: "記録",     icon: "plus",             isCenter: true),
         TabItem(tag: 3, label: "検索",     icon: "magnifyingglass",  isCenter: false),
-        TabItem(tag: 4, label: "お気に入り", icon: "heart",            isCenter: false),
-        TabItem(tag: 5, label: "マイ",     icon: "person",           isCenter: false),
+        TabItem(tag: 4, label: "マイ",     icon: "person",           isCenter: false),
     ]
 
     var body: some View {

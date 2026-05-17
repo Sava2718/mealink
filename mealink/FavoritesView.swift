@@ -3,12 +3,15 @@ import SwiftUI
 struct FavoritesView: View {
     let dataProvider: any DataProvider
     let popToRootID: Int
+    var showsBackButton = false
+    var onBack: (() -> Void)?
 
     @State private var navigationPath = NavigationPath()
     @State private var allRecipes: [DBRecipeSummaryRow] = []
     @State private var favoritedIds: Set<UUID> = []
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @Environment(\.dismiss) private var dismiss
 
     #if canImport(Supabase)
     private let favoriteRepo = FavoriteRepository()
@@ -24,11 +27,35 @@ struct FavoritesView: View {
                 VStack(alignment: .leading, spacing: 0) {
 
                     // ── Header ────────────────────────────────────────
-                    VStack(alignment: .leading, spacing: 4) {
-                        EyebrowText(text: "Favorites")
-                        Text("お気に入り")
-                            .font(.custom("HiraMinProN-W6", size: 24))
-                            .foregroundStyle(Color.ink)
+                    HStack(alignment: .center, spacing: 14) {
+                        if showsBackButton {
+                            Button {
+                                if let onBack {
+                                    onBack()
+                                } else {
+                                    dismiss()
+                                }
+                            } label: {
+                                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                    .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                                    .frame(width: 34, height: 34)
+                                    .overlay(
+                                        Image(systemName: "chevron.left")
+                                            .font(.system(size: 15, weight: .light))
+                                            .foregroundStyle(Color.ink)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            EyebrowText(text: "Favorites")
+                            Text("お気に入り")
+                                .font(.custom("HiraMinProN-W6", size: 24))
+                                .foregroundStyle(Color.ink)
+                        }
+
+                        Spacer()
                     }
                     .padding(.horizontal, 22)
                     .padding(.top, 20)
@@ -94,6 +121,8 @@ struct FavoritesView: View {
                 .padding(.bottom, 80)
             }
             .background(Color.bg)
+            .navigationBarBackButtonHidden(true)
+            .toolbar(.hidden, for: .navigationBar)
             .task { await load() }
             .navigationDestination(for: DBRecipeSummaryRow.self) { recipe in
                 RecipeDetailView(recipeId: recipe.recipe_id)

@@ -7,13 +7,16 @@ import Supabase
 // MARK: - MyPage View
 
 struct MyPageView: View {
+    let dataProvider: any DataProvider
     let popToRootID: Int
 
     @StateObject private var viewModel = MyPageViewModel()
     @State private var showSettings = false
     @State private var showCalendar = false
+    @State private var showFavorites = false
 
-    init(popToRootID: Int = 0) {
+    init(dataProvider: any DataProvider, popToRootID: Int = 0) {
+        self.dataProvider = dataProvider
         self.popToRootID = popToRootID
     }
 
@@ -26,7 +29,8 @@ struct MyPageView: View {
                     MyPageContent(
                         viewModel: viewModel,
                         showSettings: $showSettings,
-                        showCalendar: $showCalendar
+                        showCalendar: $showCalendar,
+                        showFavorites: $showFavorites
                     )
                 }
             }
@@ -36,10 +40,19 @@ struct MyPageView: View {
             .navigationDestination(isPresented: $showCalendar) {
                 CalendarView()
             }
+            .navigationDestination(isPresented: $showFavorites) {
+                FavoritesView(
+                    dataProvider: dataProvider,
+                    popToRootID: 0,
+                    showsBackButton: true,
+                    onBack: { showFavorites = false }
+                )
+            }
             .task { await viewModel.refresh() }
             .onChange(of: popToRootID) { _, _ in
                 showSettings = false
                 showCalendar = false
+                showFavorites = false
             }
         }
     }
@@ -51,6 +64,7 @@ private struct MyPageContent: View {
     @ObservedObject var viewModel: MyPageViewModel
     @Binding var showSettings: Bool
     @Binding var showCalendar: Bool
+    @Binding var showFavorites: Bool
 
     private let nutritionData: [(en: String, jp: String, value: Double)] = [
         ("Protein",  "タンパク質", 0.75),
@@ -187,34 +201,21 @@ private struct MyPageContent: View {
                 }
                 .padding(.horizontal, 22)
 
-                // ── Calendar ──────────────────────────────────────
-                Button { showCalendar = true } label: {
-                    HStack(spacing: 16) {
-                        Image(systemName: "calendar")
-                            .font(.system(size: 22, weight: .light))
-                            .foregroundStyle(Color.ink)
-                        VStack(alignment: .leading, spacing: 3) {
-                            EyebrowText(text: "Calendar")
-                            Text("食事カレンダーを開く")
-                                .font(.custom("HiraMinProN-W3", size: 15))
-                                .foregroundStyle(Color.ink)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .light))
-                            .foregroundStyle(Color.ink)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 18)
-                    .overlay(alignment: .top) {
-                        Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
-                    }
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
-                    }
-                    .contentShape(Rectangle())
+                // ── Links ─────────────────────────────────────────
+                VStack(spacing: 0) {
+                    MyPageLinkRow(
+                        icon: "heart",
+                        eyebrow: "Favorites",
+                        title: "お気に入りレシピ",
+                        action: { showFavorites = true }
+                    )
+                    MyPageLinkRow(
+                        icon: "calendar",
+                        eyebrow: "Calendar",
+                        title: "食事カレンダーを開く",
+                        action: { showCalendar = true }
+                    )
                 }
-                .buttonStyle(.plain)
                 .padding(.horizontal, 22)
                 .padding(.top, 28)
                 .padding(.bottom, 32)
@@ -222,6 +223,44 @@ private struct MyPageContent: View {
             .padding(.bottom, 80)
         }
         .background(Color.bg)
+    }
+}
+
+private struct MyPageLinkRow: View {
+    let icon: String
+    let eyebrow: String
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 16) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .light))
+                    .foregroundStyle(Color.ink)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 3) {
+                    EyebrowText(text: eyebrow)
+                    Text(title)
+                        .font(.custom("HiraMinProN-W3", size: 15))
+                        .foregroundStyle(Color.ink)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .light))
+                    .foregroundStyle(Color.ink)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 18)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
