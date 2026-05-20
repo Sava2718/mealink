@@ -26,13 +26,18 @@ struct mealinkApp: App {
                 .onOpenURL { url in
 #if canImport(Supabase)
                     print("[Auth] onOpenURL:", url.absoluteString)
+                    let isRecovery = url.absoluteString.contains("type=recovery")
                     Task {
                         do {
                             if let client = SupabaseClients.shared.client {
                                 try await client.auth.handle(url)
                                 let uid = client.auth.currentSession?.user.id
                                 print("[Auth] session user id:", uid?.uuidString ?? "nil")
-                                NotificationCenter.default.post(name: .authStateDidChange, object: nil)
+                                if isRecovery {
+                                    NotificationCenter.default.post(name: .authPasswordRecovery, object: nil)
+                                } else {
+                                    NotificationCenter.default.post(name: .authStateDidChange, object: nil)
+                                }
                             } else {
                                 print("[Auth] Supabase client not available")
                             }

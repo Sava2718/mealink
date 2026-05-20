@@ -314,126 +314,309 @@ private struct NutritionRowV2: View {
 
 struct MyPageSettingsView: View {
     @ObservedObject var viewModel: MyPageViewModel
+    @EnvironmentObject private var authService: AuthService
     @Environment(\.dismiss) private var dismiss
-
-    private let preferences: [(jp: String, en: String, value: String?)] = [
-        ("通知設定",   "Notifications", "On"),
-        ("プライバシー", "Privacy",       nil),
-        ("食の目標",   "Goals",         "未設定"),
-        ("人数設定",   "Servings",      "2 people"),
-    ]
+    @AppStorage("notification_enabled") private var notificationEnabled = true
+    @AppStorage("expiry_notification_enabled") private var expiryNotificationEnabled = true
+    @AppStorage("leftover_reminder_enabled") private var leftoverReminderEnabled = true
+    @AppStorage("meal_reminder_enabled") private var mealReminderEnabled = false
+    @AppStorage("meal_reminder_hour") private var mealReminderHour = 21
+    @AppStorage("color_scheme") private var colorScheme = "auto"
+    @AppStorage("default_servings") private var defaultServings = 2
+    @AppStorage("leftover_default_days") private var leftoverDefaultDays = 3
+    @State private var showLogoutConfirm = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-
-                // ── Nav header ────────────────────────────────────
-                HStack {
-                    Button { dismiss() } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 20, weight: .light))
-                            .foregroundStyle(Color.ink)
-                    }
-                    .buttonStyle(.plain)
-                    Spacer()
-                    EyebrowText(text: "Settings")
-                    Spacer()
-                    Color.clear.frame(width: 20)
-                }
-                .padding(.horizontal, 22)
-                .padding(.vertical, 14)
-
+                header
                 HairlineView()
-
-                // ── Account section ───────────────────────────────
-                VStack(alignment: .leading, spacing: 0) {
-                    EyebrowText(text: "Account")
-                    Text("設定。")
-                        .font(.custom("HiraMinProN-W6", size: 26))
-                        .foregroundStyle(Color.ink)
-                        .padding(.top, 8)
-
-                    HStack(spacing: 16) {
-                        Circle()
-                            .stroke(Color.hairlineStrong, lineWidth: 0.5)
-                            .frame(width: 44, height: 44)
-                            .overlay(
-                                Image(systemName: "person")
-                                    .font(.system(size: 20, weight: .light))
-                                    .foregroundStyle(Color.ink)
-                            )
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(viewModel.displayName)
-                                .font(.custom("HiraMinProN-W3", size: 15))
-                                .foregroundStyle(Color.ink)
-                            EyebrowText(text: "Signed in")
-                        }
-                    }
-                    .padding(.vertical, 16)
-                    .overlay(alignment: .top) { HairlineView() }
-                    .overlay(alignment: .bottom) { HairlineView() }
-                    .padding(.top, 24)
-                }
-                .padding(.horizontal, 22)
-                .padding(.top, 24)
-
-                // ── Preferences section ───────────────────────────
-                VStack(alignment: .leading, spacing: 0) {
-                    EyebrowText(text: "Preferences")
-                        .padding(.bottom, 12)
-
-                    ForEach(Array(preferences.enumerated()), id: \.offset) { i, pref in
-                        HStack(spacing: 14) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(pref.jp)
-                                    .font(.custom("HiraMinProN-W3", size: 15))
-                                    .foregroundStyle(Color.ink)
-                                EyebrowText(text: pref.en)
-                            }
-                            Spacer()
-                            if let val = pref.value {
-                                Text(val)
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(Color.sub)
-                            }
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .light))
-                                .foregroundStyle(Color.muted)
-                        }
-                        .padding(.vertical, 16)
-                        .overlay(alignment: .top) { HairlineView() }
-                        .overlay(alignment: .bottom) {
-                            if i == preferences.count - 1 { HairlineView() }
-                        }
-                    }
-                }
-                .padding(.horizontal, 22)
-                .padding(.top, 32)
-
-                // ── Logout ────────────────────────────────────────
-                Button {
-                    Task { await viewModel.logout() }
-                } label: {
-                    Text("ログアウト")
-                        .font(.system(size: 13, weight: .semibold))
-                        .tracking(0.8)
-                        .textCase(.uppercase)
-                        .foregroundColor(Color.clay)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: CornerRadius.v2)
-                                .stroke(Color.clay, lineWidth: 0.5)
-                        )
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 22)
-                .padding(.top, 32)
-                .padding(.bottom, 36)
+                accountSection
+                notificationSection
+                appSettingsSection
+                supportSection
+                informationSection
+                dangerSection
             }
+            .padding(.bottom, 90)
         }
         .background(Color.bg)
         .navigationBarHidden(true)
+        .confirmationDialog("ログアウトしますか？", isPresented: $showLogoutConfirm, titleVisibility: .visible) {
+            Button("ログアウト", role: .destructive) {
+                Task { await viewModel.logout() }
+            }
+            Button("キャンセル", role: .cancel) {}
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            Button { dismiss() } label: {
+                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                    .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                    .frame(width: 34, height: 34)
+                    .overlay(
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 15, weight: .light))
+                            .foregroundStyle(Color.ink)
+                    )
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            EyebrowText(text: "Settings")
+            Spacer()
+            Color.clear.frame(width: 34, height: 34)
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 14)
+    }
+
+    private var accountSection: some View {
+        SettingsSection(title: "Account") {
+            HStack(spacing: 16) {
+                Circle()
+                    .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                    .frame(width: 44, height: 44)
+                    .overlay(
+                        Image(systemName: providerIcon)
+                            .font(.system(size: 20, weight: .light))
+                            .foregroundStyle(Color.ink)
+                    )
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(authService.currentUser?.email ?? viewModel.displayName)
+                        .font(.custom("HiraMinProN-W3", size: 15))
+                        .foregroundStyle(Color.ink)
+                    EyebrowText(text: "Provider: \(authService.currentProvider.label)")
+                }
+                Spacer()
+            }
+            .settingsRowChrome()
+
+            if authService.currentProvider == .email || authService.currentProvider == .magicLink {
+                NavigationLink {
+                    ChangePasswordView()
+                } label: {
+                    SettingsLinkRow(icon: "lock", title: "パスワードを変更", eyebrow: "Password")
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button {
+                showLogoutConfirm = true
+            } label: {
+                SettingsLinkRow(icon: "rectangle.portrait.and.arrow.right", title: "ログアウト", eyebrow: "Sign out", color: .clay)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var notificationSection: some View {
+        SettingsSection(title: "Notifications") {
+            ToggleRow(icon: "bell", title: "通知を有効にする", eyebrow: "All notifications", isOn: $notificationEnabled)
+            if notificationEnabled {
+                ToggleRow(icon: "calendar.badge.clock", title: "賞味期限通知", eyebrow: "9:00", isOn: $expiryNotificationEnabled)
+                ToggleRow(icon: "takeoutbag.and.cup.and.straw", title: "作り置きリマインダー", eyebrow: "Leftovers", isOn: $leftoverReminderEnabled)
+                ToggleRow(icon: "fork.knife", title: "食事記録リマインダー", eyebrow: "\(mealReminderHour):00", isOn: $mealReminderEnabled)
+            }
+        }
+    }
+
+    private var appSettingsSection: some View {
+        SettingsSection(title: "App settings") {
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsLabel(icon: "moon", title: "ダークモード", eyebrow: "Appearance")
+                Picker("ダークモード", selection: $colorScheme) {
+                    Text("自動").tag("auto")
+                    Text("ライト").tag("light")
+                    Text("ダーク").tag("dark")
+                }
+                .pickerStyle(.segmented)
+            }
+            .settingsRowChrome()
+
+            Stepper(value: $defaultServings, in: 1...4) {
+                SettingsLabel(icon: "person.2", title: "デフォルト人数", eyebrow: "\(defaultServings)人前")
+            }
+            .settingsRowChrome()
+
+            Stepper(value: $leftoverDefaultDays, in: 1...7) {
+                SettingsLabel(icon: "clock", title: "作り置き賞味期限", eyebrow: "\(leftoverDefaultDays)日")
+            }
+            .settingsRowChrome()
+        }
+    }
+
+    private var supportSection: some View {
+        SettingsSection(title: "Support") {
+            NavigationLink {
+                UserGuideView()
+            } label: {
+                SettingsLinkRow(icon: "book", title: "使い方ガイド", eyebrow: "Guide")
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                openURL("mailto:support@example.com?subject=mealink%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6")
+            } label: {
+                SettingsLinkRow(icon: "bubble.left", title: "お問い合わせ", eyebrow: "Contact")
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                openURL("https://apps.apple.com/app/id0000000000?action=write-review")
+            } label: {
+                SettingsLinkRow(icon: "star", title: "App Storeで評価する", eyebrow: "Review")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var informationSection: some View {
+        SettingsSection(title: "Information") {
+            NavigationLink {
+                LegalDocumentView(title: "利用規約", resourceName: "terms_of_service")
+            } label: {
+                SettingsLinkRow(icon: "doc.text", title: "利用規約", eyebrow: "Terms")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink {
+                LegalDocumentView(title: "プライバシーポリシー", resourceName: "privacy_policy")
+            } label: {
+                SettingsLinkRow(icon: "lock.shield", title: "プライバシーポリシー", eyebrow: "Privacy")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink {
+                OpenSourceLicensesView()
+            } label: {
+                SettingsLinkRow(icon: "shippingbox", title: "オープンソースライセンス", eyebrow: "Licenses")
+            }
+            .buttonStyle(.plain)
+
+            HStack {
+                SettingsLabel(icon: "info.circle", title: "バージョン", eyebrow: appVersion)
+                Spacer()
+            }
+            .settingsRowChrome()
+        }
+    }
+
+    private var dangerSection: some View {
+        SettingsSection(title: "Danger zone") {
+            NavigationLink {
+                DeleteAccountView()
+            } label: {
+                SettingsLinkRow(icon: "exclamationmark.triangle", title: "アカウントを削除", eyebrow: "Delete account", color: .clay)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.bottom, 20)
+    }
+
+    private var providerIcon: String {
+        switch authService.currentProvider {
+        case .apple:
+            return "apple.logo"
+        case .email, .magicLink:
+            return "envelope"
+        case .anonymous:
+            return "person.crop.circle.badge.questionmark"
+        case .unknown:
+            return "person"
+        }
+    }
+
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        let build = info?["CFBundleVersion"] as? String
+        return build.map { "\(version) (\($0))" } ?? version
+    }
+
+    private func openURL(_ rawValue: String) {
+        guard let url = URL(string: rawValue) else { return }
+        UIApplication.shared.open(url)
+    }
+}
+
+private struct SettingsSection<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            EyebrowText(text: title)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 12)
+            content
+                .padding(.horizontal, 22)
+        }
+        .padding(.top, 30)
+    }
+}
+
+private struct SettingsLabel: View {
+    let icon: String
+    let title: String
+    let eyebrow: String
+    var color: Color = .ink
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .light))
+                .foregroundStyle(color)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.custom("HiraMinProN-W3", size: 15))
+                    .foregroundStyle(color)
+                EyebrowText(text: eyebrow, color: color == .clay ? .clay : .sub)
+            }
+        }
+    }
+}
+
+private struct SettingsLinkRow: View {
+    let icon: String
+    let title: String
+    let eyebrow: String
+    var color: Color = .ink
+
+    var body: some View {
+        HStack(spacing: 14) {
+            SettingsLabel(icon: icon, title: title, eyebrow: eyebrow, color: color)
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .light))
+                .foregroundStyle(color == .clay ? Color.clay : Color.muted)
+        }
+        .settingsRowChrome()
+    }
+}
+
+private struct ToggleRow: View {
+    let icon: String
+    let title: String
+    let eyebrow: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            SettingsLabel(icon: icon, title: title, eyebrow: eyebrow)
+        }
+        .tint(Color.ink)
+        .settingsRowChrome()
+    }
+}
+
+private extension View {
+    func settingsRowChrome() -> some View {
+        self
+            .padding(.vertical, 16)
+            .overlay(alignment: .top) { HairlineView() }
     }
 }
 

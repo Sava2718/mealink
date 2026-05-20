@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ContentView: View {
     private let dataProvider: any DataProvider = SupabaseProviderFactory.make() ?? MockDataProvider()
+    @AppStorage("color_scheme") private var colorScheme = "auto"
     @State private var selectedTab = 0
     @State private var homePopToRootID = 0
     @State private var inventoryPopToRootID = 0
@@ -41,11 +42,22 @@ struct ContentView: View {
                 if tab == 4 { myPagePopToRootID += 1 }
             })
         }
-        .preferredColorScheme(.light)
+        .preferredColorScheme(preferredScheme)
         .onAppear {
 #if DEBUG
             print("[Supabase] moduleAvailable=\(SupabaseClients.shared.moduleAvailable), isConfigured=\(SupabaseClients.shared.isConfigured)")
 #endif
+        }
+    }
+
+    private var preferredScheme: ColorScheme? {
+        switch colorScheme {
+        case "light":
+            return .light
+        case "dark":
+            return .dark
+        default:
+            return nil
         }
     }
 }
