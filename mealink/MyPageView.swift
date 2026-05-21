@@ -325,6 +325,7 @@ struct MyPageSettingsView: View {
     @AppStorage("default_servings") private var defaultServings = 2
     @AppStorage("leftover_default_days") private var leftoverDefaultDays = 3
     @State private var showLogoutConfirm = false
+    @State private var notificationPermissionMessage: String?
 
     var body: some View {
         ScrollView {
@@ -347,6 +348,15 @@ struct MyPageSettingsView: View {
                 Task { await viewModel.logout() }
             }
             Button("キャンセル", role: .cancel) {}
+        }
+        .onChange(of: notificationEnabled) { _, enabled in
+            if enabled { requestNotificationAuthorization() }
+        }
+        .onChange(of: expiryNotificationEnabled) { _, enabled in
+            if notificationEnabled && enabled { requestNotificationAuthorization() }
+        }
+        .onChange(of: leftoverReminderEnabled) { _, enabled in
+            if notificationEnabled && enabled { requestNotificationAuthorization() }
         }
     }
 
@@ -418,6 +428,13 @@ struct MyPageSettingsView: View {
                 ToggleRow(icon: "calendar.badge.clock", title: "賞味期限通知", eyebrow: "9:00", isOn: $expiryNotificationEnabled)
                 ToggleRow(icon: "takeoutbag.and.cup.and.straw", title: "作り置きリマインダー", eyebrow: "Leftovers", isOn: $leftoverReminderEnabled)
                 ToggleRow(icon: "fork.knife", title: "食事記録リマインダー", eyebrow: "\(mealReminderHour):00", isOn: $mealReminderEnabled)
+            }
+            if let notificationPermissionMessage {
+                Text(notificationPermissionMessage)
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.sub)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 8)
             }
         }
     }
@@ -538,6 +555,21 @@ struct MyPageSettingsView: View {
     private func openURL(_ rawValue: String) {
         guard let url = URL(string: rawValue) else { return }
         UIApplication.shared.open(url)
+    }
+
+    private func requestNotificationAuthorization() {
+        Task {
+            do {
+                let granted = try await MealinkNotificationScheduler().requestAuthorization()
+                await MainActor.run {
+                    notificationPermissionMessage = granted ? nil : "通知は端末の設定で許可できます。"
+                }
+            } catch {
+                await MainActor.run {
+                    notificationPermissionMessage = "通知の許可確認に失敗しました。"
+                }
+            }
+        }
     }
 }
 

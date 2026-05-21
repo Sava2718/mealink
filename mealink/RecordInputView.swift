@@ -6,9 +6,14 @@ struct RecordInputView: View {
     let popToRootID: Int
 
     @State private var goToManual = false
+    @State private var goToLeftovers = false
     @State private var selectedQuickItem: QuickIngredient?
     @State private var inventoryRepo: InventoryRepository?
+    @State private var mealRecordRepo = MealRecordRepository()
+    @State private var freeMealText = ""
+    @State private var isRecordingMeal = false
     @State private var showSuccessToast = false
+    @State private var successMessage = "在庫に追加しました"
     @State private var errorMessage: String?
 
     init(popToRootID: Int = 0) {
@@ -28,6 +33,37 @@ struct RecordInputView: View {
                 .padding(.bottom, 18)
 
                 HairlineView()
+
+                // ── Meal log ─────────────────────────────────────
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        EyebrowText(text: "Meal log")
+                        Text("食べたものを記録")
+                            .font(.custom("HiraMinProN-W6", size: 15))
+                            .foregroundStyle(Color.ink)
+                    }
+                    .padding(.bottom, 4)
+
+                    MethodRow(
+                        icon: "checkmark.circle",
+                        title: "今日作った料理を食べた",
+                        description: "今日の献立をカレンダーに記録",
+                        soon: false,
+                        action: { Task { await recordTodaysDinner() } }
+                    )
+                    HairlineView()
+                    MethodRow(
+                        icon: "takeoutbag.and.cup.and.straw",
+                        title: "作り置きから食べた",
+                        description: "冷蔵庫に残っているご飯を減らす",
+                        soon: false,
+                        action: { goToLeftovers = true }
+                    )
+                    HairlineView()
+                    freeTextMealRow
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 24)
 
                 // ── Quick add ─────────────────────────────────────
                 VStack(alignment: .leading, spacing: 0) {
@@ -87,6 +123,7 @@ struct RecordInputView: View {
                         inventoryRepo: inventoryRepo,
                         onDismiss: { selectedQuickItem = nil },
                         onSuccess: {
+                            successMessage = "在庫に追加しました"
                             showSuccessToast = true
                             selectedQuickItem = nil
                         },
@@ -139,11 +176,15 @@ struct RecordInputView: View {
         .navigationDestination(isPresented: $goToManual) {
             ManualInputView()
         }
+        .navigationDestination(isPresented: $goToLeftovers) {
+            LeftoverStockView()
+        }
         .onAppear {
             inventoryRepo = SupabaseInventoryRepository()
         }
         .onChange(of: popToRootID) { _, _ in
             goToManual = false
+            goToLeftovers = false
             selectedQuickItem = nil
             errorMessage = nil
         }
@@ -151,7 +192,7 @@ struct RecordInputView: View {
             if showSuccessToast {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 14))
-                    Text("在庫に追加しました")
+                    Text(successMessage)
                         .font(.system(size: 13, weight: .semibold))
                         .tracking(0.5)
                 }
@@ -187,6 +228,90 @@ struct RecordInputView: View {
             QuickIngredient(id: "7", name: "にんじん",  englishName: "Carrot",  emoji: "🥕", unit: "本"),
             QuickIngredient(id: "8", name: "キャベツ",  englishName: "Cabbage", emoji: "🥬", unit: "個"),
         ]
+    }
+
+    private var freeTextMealRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 16) {
+                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                    .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                    .frame(width: 40, height: 40)
+                    .overlay(
+                        Image(systemName: "pencil.line")
+                            .font(.system(size: 20, weight: .light))
+                            .foregroundStyle(Color.ink)
+                    )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("外食・コンビニ・自由入力")
+                        .font(.custom("HiraMinProN-W3", size: 15))
+                        .foregroundStyle(Color.ink)
+                    Text("料理名やメモだけ記録")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.sub)
+                }
+                Spacer()
+            }
+            .padding(.top, 18)
+
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("コンビニ弁当", text: $freeMealText)
+                    .font(Typography.bodySerif)
+                    .foregroundStyle(Color.ink)
+                    .padding(.bottom, 8)
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                    }
+                Button {
+                    Task { await recordFreeTextMeal() }
+                } label: {
+                    Image(systemName: isRecordingMeal ? "hourglass" : "plus")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.bg)
+                        .frame(width: 34, height: 34)
+                        .background(Color.ink)
+                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                }
+                .buttonStyle(.plain)
+                .disabled(isRecordingMeal || freeMealText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .opacity(freeMealText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
+            }
+            .padding(.bottom, 18)
+        }
+    }
+
+    private func recordTodaysDinner() async {
+        guard let repo = mealRecordRepo else {
+            errorMessage = "食事記録機能が利用できません"
+            return
+        }
+        isRecordingMeal = true
+        defer { isRecordingMeal = false }
+        do {
+            _ = try await repo.recordMeal(date: DateFormatterUtil.todayString(), mealSlot: "dinner")
+            successMessage = "今日の献立を記録しました"
+            showSuccessToast = true
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func recordFreeTextMeal() async {
+        guard let repo = mealRecordRepo else {
+            errorMessage = "食事記録機能が利用できません"
+            return
+        }
+        let text = freeMealText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        isRecordingMeal = true
+        defer { isRecordingMeal = false }
+        do {
+            _ = try await repo.recordFreeText(date: DateFormatterUtil.todayString(), mealSlot: "dinner", notes: text)
+            freeMealText = ""
+            successMessage = "食事を記録しました"
+            showSuccessToast = true
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 
@@ -515,7 +640,7 @@ struct ManualInputFormCard: View {
         isSubmitting = true
         Task {
             do {
-                var suggestions = try await repo.searchIngredients(keyword: ingredientName)
+                let suggestions = try await repo.searchIngredients(keyword: ingredientName)
                 let ingredient: IngredientSuggestion
                 if let existing = suggestions.first(where: { $0.name == ingredientName }) {
                     ingredient = existing

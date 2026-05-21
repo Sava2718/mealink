@@ -181,6 +181,11 @@ private struct HomeView: View {
     let onOnboardingWelcomeShown: () -> Void
     private let planRepo = DailyPlanRepository()
     private let shoppingRepo = SupabaseShoppingListRepository()
+    private let leftoverRepo = SupabaseLeftoverStockRepository()
+    private let notificationScheduler = MealinkNotificationScheduler()
+    @AppStorage("notification_enabled") private var notificationEnabled = true
+    @AppStorage("expiry_notification_enabled") private var expiryNotificationEnabled = true
+    @AppStorage("leftover_reminder_enabled") private var leftoverReminderEnabled = true
 
     @State private var navigationPath = NavigationPath()
     @State private var plan: DailyPlan?
@@ -188,6 +193,8 @@ private struct HomeView: View {
     @State private var suggestions: [DBRecipeSummaryRow] = []
     @State private var oneMoreSuggestions: [OneMoreRecipeSuggestion] = []
     @State private var expiringItems: [AggregatedInventoryItem] = []
+    @State private var leftoverItems: [LeftoverStockItem] = []
+    @State private var expiringLeftoverIds: Set<UUID> = []
     @State private var shoppingItems: [ShoppingListItem] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -517,6 +524,43 @@ private struct HomeView: View {
                             }
                         }
 
+                        // ── Leftovers ──────────────────────────────────
+                        if !leftoverItems.isEmpty {
+                            HairlineView()
+                            VStack(alignment: .leading, spacing: 0) {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        EyebrowText(text: "Leftovers")
+                                        Text("冷蔵庫に残っているご飯")
+                                            .font(Typography.heading)
+                                            .foregroundStyle(Color.ink)
+                                    }
+                                    Spacer()
+                                    Button {
+                                        selectedTab = 2
+                                    } label: {
+                                        Text("Record")
+                                            .font(Typography.eyebrow)
+                                            .tracking(1.2)
+                                            .foregroundStyle(Color.sub)
+                                    }
+                                }
+                                .padding(.horizontal, 22)
+                                .padding(.top, 24)
+                                .padding(.bottom, 8)
+
+                                ForEach(Array(leftoverItems.prefix(3).enumerated()), id: \.element.id) { idx, item in
+                                    if idx > 0 { HairlineView() }
+                                    LeftoverHomeRow(
+                                        item: item,
+                                        isExpiring: expiringLeftoverIds.contains(item.id)
+                                    ) {
+                                        selectedTab = 2
+                                    }
+                                }
+                            }
+                        }
+
                         // ── Expiry alerts ────────────────────────────────
                         if !expiringItems.isEmpty {
                             VStack(spacing: 10) {
@@ -675,10 +719,36 @@ private struct HomeView: View {
             }
 
             let inventory = try await allInventory
-            expiringItems = inventory.filter { item in
-                guard let expiry = item.earliestExpiry else { return false }
-                return ExpiryDateFormatter.isExpiringSoon(expiry)
+            expiringItems = inventory
+                .filter { item in
+                    guard let expiry = item.earliestExpiry else { return false }
+                    return ExpiryDateFormatter.isExpiringSoon(expiry)
+                }
+                .sorted { lhs, rhs in
+                    (lhs.earliestExpiry ?? "9999-12-31") < (rhs.earliestExpiry ?? "9999-12-31")
+                }
+
+            if let leftoverRepo {
+                leftoverItems = try await leftoverRepo.fetchActiveItems()
+                    .sorted { lhs, rhs in
+                        (lhs.bestBefore ?? "9999-12-31") < (rhs.bestBefore ?? "9999-12-31")
+                    }
+            } else {
+                leftoverItems = []
             }
+
+            let expiringLeftovers = leftoverItems.filter { item in
+                guard let bestBefore = item.bestBefore else { return false }
+                return ExpiryDateFormatter.isExpiringSoon(bestBefore)
+            }
+            expiringLeftoverIds = Set(expiringLeftovers.map(\.id))
+            await notificationScheduler.scheduleIfAuthorized(
+                expiringInventory: expiringItems,
+                expiringLeftovers: expiringLeftovers,
+                notificationsEnabled: notificationEnabled,
+                expiryEnabled: expiryNotificationEnabled,
+                leftoverEnabled: leftoverReminderEnabled
+            )
             print("⚠️ [HomeView] Expiring items: \(expiringItems.count)")
         } catch {
             errorMessage = error.localizedDescription
@@ -960,6 +1030,52 @@ private struct OneMoreRecipeRow: View {
                     .font(.system(size: 18))
                     .foregroundStyle(Color.muted)
             )
+    }
+}
+
+private struct LeftoverHomeRow: View {
+    let item: LeftoverStockItem
+    let isExpiring: Bool
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 14) {
+                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                    .stroke(isExpiring ? Color.ochre : Color.hairlineStrong, lineWidth: 0.5)
+                    .frame(width: 44, height: 44)
+                    .overlay(
+                        Image(systemName: isExpiring ? "clock.badge.exclamationmark" : "takeoutbag.and.cup.and.straw")
+                            .font(.system(size: 18, weight: .light))
+                            .foregroundStyle(isExpiring ? Color.ochre : Color.ink)
+                    )
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.name)
+                        .font(Typography.bodySerif)
+                        .foregroundStyle(Color.ink)
+                    HStack(spacing: 8) {
+                        Text(item.quantityText)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.sub)
+                        if let bestBefore = item.bestBefore {
+                            Text("· \(ExpiryDateFormatter.formatExpiry(bestBefore))")
+                                .font(.system(size: 11, weight: isExpiring ? .semibold : .regular))
+                                .foregroundStyle(isExpiring ? Color.ochre : Color.sub)
+                        }
+                    }
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .light))
+                    .foregroundStyle(isExpiring ? Color.ochre : Color.muted)
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
+        }
+        .buttonStyle(.plain)
     }
 }
 

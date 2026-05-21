@@ -122,6 +122,48 @@ final class MealRecordRepository: MealRecordRepositoryProtocol {
         return recordId
     }
 
+    func recordFreeText(date: String, mealSlot: String, notes: String) async throws -> UUID {
+        let uid = try requireUserId()
+
+        struct MealRecordPayload: Encodable {
+            let user_id: UUID
+            let record_date: String
+            let meal_slot: String
+            let notes: String
+        }
+
+        let payload = MealRecordPayload(
+            user_id: uid,
+            record_date: date,
+            meal_slot: mealSlot,
+            notes: notes
+        )
+
+        _ = try await client
+            .from("meal_records")
+            .upsert(payload, onConflict: "user_id,record_date,meal_slot", returning: .minimal)
+            .execute()
+
+        let response = try await client
+            .from("meal_records")
+            .select("id")
+            .eq("user_id", value: uid.uuidString)
+            .eq("record_date", value: date)
+            .eq("meal_slot", value: mealSlot)
+            .limit(1)
+            .execute()
+
+        let rows: [MealRecordIdRow] = try JSONDecoderUtil.decode([MealRecordIdRow].self, from: response.data)
+        guard let recordId = rows.first?.id else {
+            throw NSError(
+                domain: "MealRecord",
+                code: -1,
+                userInfo: [NSLocalizedDescriptionKey: "Meal record was not found after free text upsert"]
+            )
+        }
+        return recordId
+    }
+
     func fetchCalendarMeals(startDate: String, endDate: String, mealSlot: String) async throws -> [CalendarMealItem] {
         print("📅 [MealRecord] Fetching calendar from \(startDate) to \(endDate)")
 
