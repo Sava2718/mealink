@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct ContentView: View {
+    let showOnboardingWelcome: Bool
+    let onOnboardingWelcomeShown: () -> Void
     private let dataProvider: any DataProvider = SupabaseProviderFactory.make() ?? MockDataProvider()
     @AppStorage("color_scheme") private var colorScheme = "auto"
     @State private var selectedTab = 0
@@ -17,11 +19,21 @@ struct ContentView: View {
     @State private var searchPopToRootID = 0
     @State private var myPagePopToRootID = 0
 
+    init(
+        showOnboardingWelcome: Bool = false,
+        onOnboardingWelcomeShown: @escaping () -> Void = {}
+    ) {
+        self.showOnboardingWelcome = showOnboardingWelcome
+        self.onOnboardingWelcomeShown = onOnboardingWelcomeShown
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             TabView(selection: $selectedTab) {
                 HomeView(dataProvider: dataProvider, selectedTab: $selectedTab,
-                         popToRootID: homePopToRootID)
+                         popToRootID: homePopToRootID,
+                         showOnboardingWelcome: showOnboardingWelcome,
+                         onOnboardingWelcomeShown: onOnboardingWelcomeShown)
                     .tag(0)
                 InventoryView(dataProvider: dataProvider, popToRootID: inventoryPopToRootID)
                     .tag(1)
@@ -165,6 +177,8 @@ private struct HomeView: View {
     let dataProvider: any DataProvider
     @Binding var selectedTab: Int
     let popToRootID: Int
+    let showOnboardingWelcome: Bool
+    let onOnboardingWelcomeShown: () -> Void
     private let planRepo = DailyPlanRepository()
 
     @State private var navigationPath = NavigationPath()
@@ -178,6 +192,22 @@ private struct HomeView: View {
     @State private var isAddingRecipe = false
     @State private var showCalendar = false
     @State private var showShoppingList = false
+    @State private var isShowingOnboardingWelcome: Bool
+
+    init(
+        dataProvider: any DataProvider,
+        selectedTab: Binding<Int>,
+        popToRootID: Int,
+        showOnboardingWelcome: Bool = false,
+        onOnboardingWelcomeShown: @escaping () -> Void = {}
+    ) {
+        self.dataProvider = dataProvider
+        self._selectedTab = selectedTab
+        self.popToRootID = popToRootID
+        self.showOnboardingWelcome = showOnboardingWelcome
+        self.onOnboardingWelcomeShown = onOnboardingWelcomeShown
+        self._isShowingOnboardingWelcome = State(initialValue: showOnboardingWelcome)
+    }
 
     // MARK: - Date helpers
 
@@ -245,6 +275,14 @@ private struct HomeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                     } else {
+                        if isShowingOnboardingWelcome {
+                            OnboardingWelcomeBanner {
+                                isShowingOnboardingWelcome = false
+                            }
+                            .padding(.horizontal, 22)
+                            .padding(.top, 22)
+                            .padding(.bottom, 6)
+                        }
 
                         // ── Empty state ──────────────────────────────────
                         if plannedRecipes.isEmpty {
@@ -492,6 +530,12 @@ private struct HomeView: View {
             }
             .background(Color.bg)
             .task { await loadData() }
+            .onAppear {
+                isShowingOnboardingWelcome = isShowingOnboardingWelcome || showOnboardingWelcome
+                if showOnboardingWelcome {
+                    onOnboardingWelcomeShown()
+                }
+            }
             .navigationDestination(isPresented: $isAddingRecipe) {
                 AddRecipeView(
                     dataProvider: dataProvider
@@ -716,6 +760,43 @@ private struct HomeView: View {
         }
     }
 
+}
+
+private struct OnboardingWelcomeBanner: View {
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 16, weight: .light))
+                .foregroundStyle(Color.sage)
+                .frame(width: 22, height: 22)
+
+            VStack(alignment: .leading, spacing: 4) {
+                EyebrowText(text: "Ready to cook", color: Color.sage)
+                Text("早速作ってみよう。今ある食材で作れそうな料理を出してみました。")
+                    .font(Typography.small)
+                    .foregroundStyle(Color.ink)
+                    .lineSpacing(2)
+            }
+
+            Spacer(minLength: 8)
+
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.muted)
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .background(Color.surface)
+        .overlay(
+            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                .stroke(Color.hairlineStrong, lineWidth: 0.5)
+        )
+    }
 }
 
 // MARK: - Shopping List
