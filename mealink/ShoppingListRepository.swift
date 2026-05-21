@@ -1,0 +1,229 @@
+import Foundation
+
+struct ShoppingListItem: Identifiable, Hashable, Decodable {
+    let id: UUID
+    let ingredientId: UUID?
+    let name: String
+    var amount: Double
+    let unit: String
+    let source: String
+    let sourceRecipeId: UUID?
+    var checkedAt: String?
+    let addedToInventoryAt: String?
+    let createdAt: String?
+
+    init(
+        id: UUID,
+        ingredientId: UUID?,
+        name: String,
+        amount: Double,
+        unit: String,
+        source: String,
+        sourceRecipeId: UUID?,
+        checkedAt: String?,
+        addedToInventoryAt: String?,
+        createdAt: String?
+    ) {
+        self.id = id
+        self.ingredientId = ingredientId
+        self.name = name
+        self.amount = amount
+        self.unit = unit
+        self.source = source
+        self.sourceRecipeId = sourceRecipeId
+        self.checkedAt = checkedAt
+        self.addedToInventoryAt = addedToInventoryAt
+        self.createdAt = createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        ingredientId = try container.decodeIfPresent(UUID.self, forKey: .ingredientId)
+        name = try container.decode(String.self, forKey: .name)
+        amount = try container.decodeIfPresent(Double.self, forKey: .amount) ?? 1
+        unit = try container.decodeIfPresent(String.self, forKey: .unit) ?? ""
+        source = try container.decodeIfPresent(String.self, forKey: .source) ?? "manual"
+        sourceRecipeId = try container.decodeIfPresent(UUID.self, forKey: .sourceRecipeId)
+        checkedAt = try container.decodeIfPresent(String.self, forKey: .checkedAt)
+        addedToInventoryAt = try container.decodeIfPresent(String.self, forKey: .addedToInventoryAt)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+    }
+
+    var amountText: String {
+        QuantityFormatter.format(amount)
+    }
+
+    var isChecked: Bool {
+        checkedAt != nil
+    }
+
+    var recipeText: String {
+        switch source {
+        case "one_more_item":
+            return "あと一品提案"
+        case "recipe_shortage":
+            return "レシピ不足"
+        default:
+            return "手動追加"
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case ingredientId = "ingredient_id"
+        case name
+        case amount = "quantity"
+        case unit
+        case source
+        case sourceRecipeId = "source_recipe_id"
+        case checkedAt = "checked_at"
+        case addedToInventoryAt = "added_to_inventory_at"
+        case createdAt = "created_at"
+    }
+}
+
+struct ShoppingListInsertRequest {
+    let ingredientId: UUID
+    let name: String
+    let quantity: Double
+    let unit: String
+    let source: String
+    let sourceRecipeId: UUID?
+}
+
+protocol ShoppingListRepository {
+    func fetchActiveItems() async throws -> [ShoppingListItem]
+    func addItem(_ request: ShoppingListInsertRequest) async throws
+    func updateChecked(id: UUID, isChecked: Bool) async throws
+    func addCheckedItemsToInventory(defaultLocation: String) async throws -> Int
+}
+
+#if canImport(Supabase)
+import Supabase
+
+final class SupabaseShoppingListRepository: ShoppingListRepository {
+    private let client: SupabaseClient
+
+    init?(client: SupabaseClient? = SupabaseClients.shared.client) {
+        guard let client else { return nil }
+        self.client = client
+    }
+
+    func fetchActiveItems() async throws -> [ShoppingListItem] {
+        let uid = try requireUserId()
+        let response = try await client
+            .from("shopping_list_items")
+            .select("id,ingredient_id,name,quantity,unit,source,source_recipe_id,checked_at,added_to_inventory_at,created_at")
+            .eq("user_id", value: uid.uuidString)
+            .order("created_at", ascending: true)
+            .execute()
+
+        let rows: [ShoppingListItem] = try JSONDecoderUtil.decode([ShoppingListItem].self, from: response.data)
+        return rows.filter { $0.addedToInventoryAt == nil }
+    }
+
+    func addItem(_ request: ShoppingListInsertRequest) async throws {
+        let uid = try requireUserId()
+        let payload = ShoppingListInsertPayload(
+            user_id: uid,
+            ingredient_id: request.ingredientId,
+            name: request.name,
+            quantity: request.quantity,
+            unit: request.unit,
+            source: request.source,
+            source_recipe_id: request.sourceRecipeId
+        )
+
+        _ = try await client
+            .from("shopping_list_items")
+            .insert(payload, returning: .minimal)
+            .execute()
+    }
+
+    func updateChecked(id: UUID, isChecked: Bool) async throws {
+        let uid = try requireUserId()
+        let checkedAt = isChecked ? ISO8601DateFormatter().string(from: Date()) : nil
+        let payload = ShoppingListCheckedPayload(checked_at: checkedAt)
+
+        _ = try await client
+            .from("shopping_list_items")
+            .update(payload)
+            .eq("id", value: id.uuidString)
+            .eq("user_id", value: uid.uuidString)
+            .execute()
+    }
+
+    func addCheckedItemsToInventory(defaultLocation: String = "冷蔵") async throws -> Int {
+        let uid = try requireUserId()
+        let activeItems = try await fetchActiveItems()
+        let targets = activeItems.filter { $0.isChecked && $0.ingredientId != nil }
+        guard !targets.isEmpty else { return 0 }
+
+        let inventoryRows = targets.compactMap { item -> ShoppingInventoryInsertPayload? in
+            guard let ingredientId = item.ingredientId else { return nil }
+            return ShoppingInventoryInsertPayload(
+                id: UUID(),
+                ingredients_id: ingredientId,
+                quantity: item.amount,
+                unit: item.unit,
+                expires_at: nil,
+                location: defaultLocation,
+                user_id: uid
+            )
+        }
+
+        _ = try await client
+            .from("inventory")
+            .insert(inventoryRows, returning: .minimal)
+            .execute()
+
+        let now = ISO8601DateFormatter().string(from: Date())
+        for item in targets {
+            _ = try await client
+                .from("shopping_list_items")
+                .update(ShoppingListAddedPayload(added_to_inventory_at: now))
+                .eq("id", value: item.id.uuidString)
+                .eq("user_id", value: uid.uuidString)
+                .execute()
+        }
+
+        return targets.count
+    }
+
+    private func requireUserId() throws -> UUID {
+        guard let uid = client.auth.currentSession?.user.id else {
+            throw AuthRequiredError()
+        }
+        return uid
+    }
+}
+
+private struct ShoppingListInsertPayload: Encodable {
+    let user_id: UUID
+    let ingredient_id: UUID
+    let name: String
+    let quantity: Double
+    let unit: String
+    let source: String
+    let source_recipe_id: UUID?
+}
+
+private struct ShoppingListCheckedPayload: Encodable {
+    let checked_at: String?
+}
+
+private struct ShoppingListAddedPayload: Encodable {
+    let added_to_inventory_at: String
+}
+
+private struct ShoppingInventoryInsertPayload: Encodable {
+    let id: UUID
+    let ingredients_id: UUID
+    let quantity: Double
+    let unit: String
+    let expires_at: String?
+    let location: String
+    let user_id: UUID
+}
+#endif

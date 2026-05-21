@@ -180,11 +180,13 @@ private struct HomeView: View {
     let showOnboardingWelcome: Bool
     let onOnboardingWelcomeShown: () -> Void
     private let planRepo = DailyPlanRepository()
+    private let shoppingRepo = SupabaseShoppingListRepository()
 
     @State private var navigationPath = NavigationPath()
     @State private var plan: DailyPlan?
     @State private var plannedRecipes: [DBRecipeSummaryRow] = []
     @State private var suggestions: [DBRecipeSummaryRow] = []
+    @State private var oneMoreSuggestions: [OneMoreRecipeSuggestion] = []
     @State private var expiringItems: [AggregatedInventoryItem] = []
     @State private var shoppingItems: [ShoppingListItem] = []
     @State private var isLoading = true
@@ -490,6 +492,31 @@ private struct HomeView: View {
                             }
                         }
 
+                        // ── One more item ────────────────────────────────
+                        if !oneMoreSuggestions.isEmpty {
+                            HairlineView()
+                            VStack(alignment: .leading, spacing: 0) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    EyebrowText(text: "One more item")
+                                    Text("あと一品あれば作れる")
+                                        .font(Typography.heading)
+                                        .foregroundStyle(Color.ink)
+                                }
+                                .padding(.horizontal, 22)
+                                .padding(.top, 24)
+                                .padding(.bottom, 8)
+
+                                ForEach(Array(oneMoreSuggestions.prefix(3).enumerated()), id: \.element.recipe.recipe_id) { idx, suggestion in
+                                    if idx > 0 { HairlineView() }
+                                    OneMoreRecipeRow(
+                                        suggestion: suggestion,
+                                        onOpen: { navigationPath.append(suggestion.recipe.recipe_id) },
+                                        onAdd: { addMissingIngredientToShoppingList(suggestion) }
+                                    )
+                                }
+                            }
+                        }
+
                         // ── Expiry alerts ────────────────────────────────
                         if !expiringItems.isEmpty {
                             VStack(spacing: 10) {
@@ -551,7 +578,12 @@ private struct HomeView: View {
                 CalendarView()
             }
             .navigationDestination(isPresented: $showShoppingList) {
-                ShoppingListView(items: shoppingItems)
+                ShoppingListView(
+                    repository: shoppingRepo,
+                    initialItems: shoppingItems
+                ) {
+                    await loadData()
+                }
             }
             .onChange(of: popToRootID) { _, _ in
                 navigationPath = NavigationPath()
@@ -627,14 +659,20 @@ private struct HomeView: View {
         errorMessage = nil
         do {
             async let dinnerRecipes = dataProvider.fetchTodayDinnerRecipes()
-            async let allRecipes   = dataProvider.fetchRecipeSummary()
+            async let allRecipesTask = dataProvider.fetchRecipeSummary()
             async let allInventory = dataProvider.fetchAggregatedInventory()
 
             plannedRecipes = try await dinnerRecipes
             print("🍽️ [HomeView] Loaded \(plannedRecipes.count) dinner recipes")
 
-            suggestions = try await Array(allRecipes.filter { $0.can_cook }.prefix(4))
-            shoppingItems = try await buildShoppingItems(from: plannedRecipes)
+            let allRecipes = try await allRecipesTask
+            suggestions = Array(allRecipes.filter { $0.can_cook }.prefix(4))
+            oneMoreSuggestions = try await buildOneMoreSuggestions(from: allRecipes)
+            if let shoppingRepo {
+                shoppingItems = try await shoppingRepo.fetchActiveItems()
+            } else {
+                shoppingItems = try await buildShoppingItems(from: plannedRecipes)
+            }
 
             let inventory = try await allInventory
             expiringItems = inventory.filter { item in
@@ -662,14 +700,19 @@ private struct HomeView: View {
                 let amount = requirement.shortageAmount ?? 0
                 if var existing = grouped[key] {
                     existing.amount += amount
-                    existing.recipeNames.append(recipe.recipe_name)
                     grouped[key] = existing
                 } else {
                     grouped[key] = ShoppingListItem(
+                        id: UUID(),
+                        ingredientId: requirement.ingredientId,
                         name: requirement.ingredientName,
                         amount: amount,
                         unit: requirement.requiredUnit,
-                        recipeNames: [recipe.recipe_name]
+                        source: "recipe_shortage",
+                        sourceRecipeId: recipe.recipe_id,
+                        checkedAt: nil,
+                        addedToInventoryAt: nil,
+                        createdAt: nil
                     )
                 }
             }
@@ -678,6 +721,24 @@ private struct HomeView: View {
         return grouped.values.sorted { lhs, rhs in
             lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
         }
+    }
+
+    private func buildOneMoreSuggestions(from recipes: [DBRecipeSummaryRow]) async throws -> [OneMoreRecipeSuggestion] {
+        var result: [OneMoreRecipeSuggestion] = []
+        let candidates = recipes.filter { !$0.can_cook && $0.shortage_items_count == 1 }
+
+        for recipe in candidates.prefix(12) {
+            let requirements = try await dataProvider.fetchRecipeRequirements(recipeId: recipe.recipe_id)
+            guard let missing = requirements.first(where: {
+                ($0.shortageAmount ?? 0) > 0
+                    && $0.ingredientId != nil
+                    && !isCommonSeasoning($0.ingredientName, unit: $0.requiredUnit)
+            }) else { continue }
+            result.append(OneMoreRecipeSuggestion(recipe: recipe, missing: missing))
+            if result.count >= 3 { break }
+        }
+
+        return result
     }
 
     private func isCommonSeasoning(_ name: String, unit: String) -> Bool {
@@ -734,6 +795,33 @@ private struct HomeView: View {
         }
     }
 
+    private func addMissingIngredientToShoppingList(_ suggestion: OneMoreRecipeSuggestion) {
+        Task {
+            guard let shoppingRepo, let ingredientId = suggestion.missing.ingredientId else {
+                await MainActor.run { errorMessage = "買い物リスト機能が利用できません" }
+                return
+            }
+
+            do {
+                try await shoppingRepo.addItem(
+                    ShoppingListInsertRequest(
+                        ingredientId: ingredientId,
+                        name: suggestion.missing.ingredientName,
+                        quantity: suggestion.missing.shortageAmount ?? 1,
+                        unit: suggestion.missing.requiredUnit,
+                        source: "one_more_item",
+                        sourceRecipeId: suggestion.recipe.recipe_id
+                    )
+                )
+                await loadData()
+            } catch {
+                await MainActor.run {
+                    errorMessage = "買い物リストへの追加に失敗しました。\n\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
     private func removeRecipe(recipe: DBRecipeSummaryRow) {
         print("🗑️ [HomeView] Removing recipe: \(recipe.recipe_name)")
         let previousRecipes = plannedRecipes
@@ -760,6 +848,11 @@ private struct HomeView: View {
         }
     }
 
+}
+
+private struct OneMoreRecipeSuggestion: Hashable {
+    let recipe: DBRecipeSummaryRow
+    let missing: DBRecipeRequirementRow
 }
 
 private struct OnboardingWelcomeBanner: View {
@@ -799,69 +892,125 @@ private struct OnboardingWelcomeBanner: View {
     }
 }
 
-// MARK: - Shopping List
+private struct OneMoreRecipeRow: View {
+    let suggestion: OneMoreRecipeSuggestion
+    let onOpen: () -> Void
+    let onAdd: () -> Void
 
-private struct ShoppingListItem: Identifiable, Hashable {
-    let id = UUID()
-    let name: String
-    var amount: Double
-    let unit: String
-    var recipeNames: [String]
+    var body: some View {
+        HStack(spacing: 14) {
+            Button(action: onOpen) {
+                HStack(spacing: 14) {
+                    recipeThumb
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(suggestion.recipe.recipe_name)
+                            .font(Typography.bodySerif)
+                            .foregroundStyle(Color.ink)
+                        Text("あと\(suggestion.missing.ingredientName)があれば作れます")
+                            .font(Typography.caption)
+                            .foregroundStyle(Color.ochre)
+                    }
 
-    var amountText: String {
-        QuantityFormatter.format(amount)
+                    Spacer()
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onAdd) {
+                Image(systemName: "cart.badge.plus")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.ink)
+                    .frame(width: 34, height: 34)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                            .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                    )
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 14)
     }
 
-    var recipeText: String {
-        Array(Set(recipeNames)).sorted().joined(separator: " / ")
+    private var recipeThumb: some View {
+        Group {
+            if let urlString = suggestion.recipe.thumb_url ?? suggestion.recipe.photo_url,
+               let url = URL(string: urlString) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    default:
+                        placeholder
+                    }
+                }
+            } else {
+                placeholder
+            }
+        }
+        .frame(width: 60, height: 60)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+    }
+
+    private var placeholder: some View {
+        Color.surfaceSunken
+            .overlay(
+                Image(systemName: "fork.knife")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Color.muted)
+            )
     }
 }
 
+// MARK: - Shopping List
+
 private struct ShoppingListView: View {
-    let items: [ShoppingListItem]
+    let repository: ShoppingListRepository?
+    let initialItems: [ShoppingListItem]
+    let onChanged: () async -> Void
+
     @Environment(\.dismiss) private var dismiss
+    @State private var items: [ShoppingListItem]
+    @State private var ingredientName = ""
+    @State private var quantity = "1"
+    @State private var unit = ""
+    @State private var suggestions: [IngredientSuggestion] = []
+    @State private var selectedIngredient: IngredientSuggestion?
+    @State private var isLoading = false
+    @State private var isSubmitting = false
+    @State private var errorMessage: String?
+    @State private var successMessage: String?
+    @State private var searchTask: Task<Void, Never>?
+
+    private let inventoryRepository = SupabaseInventoryRepository()
+
+    init(
+        repository: ShoppingListRepository?,
+        initialItems: [ShoppingListItem],
+        onChanged: @escaping () async -> Void
+    ) {
+        self.repository = repository
+        self.initialItems = initialItems
+        self.onChanged = onChanged
+        _items = State(initialValue: initialItems)
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Button { dismiss() } label: {
-                        RoundedRectangle(cornerRadius: CornerRadius.v2)
-                            .stroke(Color.hairlineStrong, lineWidth: 0.5)
-                            .frame(width: 32, height: 32)
-                            .overlay(
-                                Image(systemName: "chevron.left")
-                                    .font(.system(size: 16, weight: .light))
-                                    .foregroundStyle(Color.ink)
-                            )
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer()
-
-                    EyebrowText(text: "Shopping list")
-
-                    Spacer()
-
-                    Color.clear.frame(width: 32, height: 32)
-                }
-                .padding(.horizontal, 22)
-                .padding(.top, 14)
-                .padding(.bottom, 4)
-
+                shoppingHeader
                 HairlineView()
+                titleSection
+                manualAddSection
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("買い物リスト")
-                        .font(.custom("HiraMinProN-W6", size: 26))
-                        .foregroundStyle(Color.ink)
-                    Text(items.isEmpty ? "今日作るレシピの不足食材はありません" : "\(items.count) items from today's plan")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.sub)
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(Typography.caption)
+                        .foregroundStyle(Color.clay)
+                        .padding(.horizontal, 22)
+                        .padding(.bottom, 12)
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 28)
-                .padding(.bottom, 22)
 
                 if items.isEmpty {
                     VStack(spacing: 14) {
@@ -881,10 +1030,13 @@ private struct ShoppingListView: View {
                     .padding(.vertical, 44)
                     .padding(.horizontal, 22)
                 } else {
+                    addCheckedToInventoryButton
                     VStack(spacing: 0) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             if index > 0 { HairlineView() }
-                            ShoppingListRow(item: item)
+                            ShoppingListRow(item: item) {
+                                toggleChecked(item)
+                            }
                         }
                     }
                     .padding(.horizontal, 22)
@@ -896,37 +1048,293 @@ private struct ShoppingListView: View {
         .background(Color.bg)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
+        .task { await reload() }
+    }
+
+    private var shoppingHeader: some View {
+        HStack {
+            Button { dismiss() } label: {
+                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                    .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                    .frame(width: 32, height: 32)
+                    .overlay(
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .light))
+                            .foregroundStyle(Color.ink)
+                    )
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+            EyebrowText(text: "Shopping list")
+            Spacer()
+            Color.clear.frame(width: 32, height: 32)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 14)
+        .padding(.bottom, 4)
+    }
+
+    private var titleSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("買い物リスト")
+                .font(.custom("HiraMinProN-W6", size: 26))
+                .foregroundStyle(Color.ink)
+            Text(items.isEmpty ? "買い足したい食材を追加できます" : "\(items.count) items")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.sub)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 28)
+        .padding(.bottom, 18)
+    }
+
+    private var manualAddSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            EyebrowText(text: "Add item")
+            HStack(alignment: .bottom, spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField("食材名", text: $ingredientName)
+                        .font(Typography.bodySerif)
+                        .foregroundStyle(Color.ink)
+                        .onChange(of: ingredientName) { _, newValue in
+                            onIngredientNameChanged(newValue)
+                        }
+                        .padding(.bottom, 8)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                        }
+                }
+                TextField("1", text: $quantity)
+                    .keyboardType(.decimalPad)
+                    .font(Typography.bodySerif)
+                    .foregroundStyle(Color.ink)
+                    .frame(width: 48)
+                    .padding(.bottom, 8)
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                    }
+                TextField("個", text: $unit)
+                    .font(Typography.bodySerif)
+                    .foregroundStyle(Color.ink)
+                    .frame(width: 48)
+                    .padding(.bottom, 8)
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                    }
+                Button {
+                    Task { await addManualItem() }
+                } label: {
+                    Image(systemName: isSubmitting ? "hourglass" : "plus")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.bg)
+                        .frame(width: 34, height: 34)
+                        .background(Color.ink)
+                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                }
+                .buttonStyle(.plain)
+                .disabled(isSubmitting || ingredientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .opacity(ingredientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
+            }
+
+            if !suggestions.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(suggestions.prefix(4)) { suggestion in
+                        Button {
+                            selectSuggestion(suggestion)
+                        } label: {
+                            HStack {
+                                Text(suggestion.name)
+                                    .font(Typography.bodySerifSm)
+                                    .foregroundStyle(Color.ink)
+                                Spacer()
+                                Text(suggestion.unit ?? "")
+                                    .font(Typography.caption)
+                                    .foregroundStyle(Color.muted)
+                            }
+                            .padding(.vertical, 10)
+                        }
+                        .buttonStyle(.plain)
+                        HairlineView()
+                    }
+                }
+            }
+
+            if let successMessage {
+                Text(successMessage)
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.sage)
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.bottom, 18)
+    }
+
+    private var addCheckedToInventoryButton: some View {
+        let checkedCount = items.filter(\.isChecked).count
+        return Button {
+            Task { await addCheckedItemsToInventory() }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "tray.and.arrow.down")
+                    .font(.system(size: 14, weight: .medium))
+                Text(checkedCount > 0 ? "チェック済みを在庫に追加" : "買ったものをチェックしてください")
+            }
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        .disabled(checkedCount == 0 || isLoading)
+        .opacity(checkedCount > 0 ? 1 : 0.45)
+        .padding(.horizontal, 22)
+        .padding(.bottom, 12)
+    }
+
+    private func reload() async {
+        guard let repository else {
+            items = initialItems
+            return
+        }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            items = try await repository.fetchActiveItems()
+            await onChanged()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func toggleChecked(_ item: ShoppingListItem) {
+        Task {
+            guard let repository else { return }
+            let next = !item.isChecked
+            do {
+                try await repository.updateChecked(id: item.id, isChecked: next)
+                await reload()
+            } catch {
+                await MainActor.run { errorMessage = error.localizedDescription }
+            }
+        }
+    }
+
+    private func onIngredientNameChanged(_ text: String) {
+        selectedIngredient = nil
+        successMessage = nil
+        guard let inventoryRepository else { return }
+        let keyword = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchTask?.cancel()
+        guard !keyword.isEmpty else {
+            suggestions = []
+            return
+        }
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            do {
+                let results = try await inventoryRepository.searchIngredients(keyword: keyword)
+                await MainActor.run { suggestions = results }
+            } catch {
+                await MainActor.run { errorMessage = error.localizedDescription }
+            }
+        }
+    }
+
+    private func selectSuggestion(_ suggestion: IngredientSuggestion) {
+        searchTask?.cancel()
+        selectedIngredient = suggestion
+        ingredientName = suggestion.name
+        unit = suggestion.unit ?? unit
+        suggestions = []
+    }
+
+    private func addManualItem() async {
+        guard let repository, let inventoryRepository else {
+            errorMessage = "買い物リスト機能が利用できません"
+            return
+        }
+        let name = ingredientName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+
+        isSubmitting = true
+        errorMessage = nil
+        defer { isSubmitting = false }
+
+        do {
+            let ingredient: IngredientSuggestion
+            if let selectedIngredient {
+                ingredient = selectedIngredient
+            } else {
+                let matches = try await inventoryRepository.searchIngredients(keyword: name)
+                if let match = matches.first(where: { $0.name == name }) {
+                    ingredient = match
+                } else {
+                    ingredient = try await inventoryRepository.insertUserIngredient(name: name)
+                }
+            }
+            let amount = Double(quantity) ?? 1
+            try await repository.addItem(
+                ShoppingListInsertRequest(
+                    ingredientId: ingredient.id,
+                    name: ingredient.name,
+                    quantity: amount > 0 ? amount : 1,
+                    unit: unit.isEmpty ? (ingredient.unit ?? "個") : unit,
+                    source: "manual",
+                    sourceRecipeId: nil
+                )
+            )
+            ingredientName = ""
+            quantity = "1"
+            unit = ""
+            selectedIngredient = nil
+            suggestions = []
+            successMessage = "買い物リストに追加しました"
+            await reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func addCheckedItemsToInventory() async {
+        guard let repository else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            let count = try await repository.addCheckedItemsToInventory(defaultLocation: "冷蔵")
+            successMessage = count > 0 ? "\(count)件を在庫に追加しました" : "在庫に追加できるチェック済み項目がありません"
+            await reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 
 private struct ShoppingListRow: View {
     let item: ShoppingListItem
-    @State private var isChecked = false
+    let onToggle: () -> Void
 
     var body: some View {
-        Button {
-            isChecked.toggle()
-        } label: {
+        Button(action: onToggle) {
             HStack(alignment: .top, spacing: 14) {
                 RoundedRectangle(cornerRadius: CornerRadius.v2)
-                    .fill(isChecked ? Color.ink : Color.clear)
+                    .fill(item.isChecked ? Color.ink : Color.clear)
                     .frame(width: 26, height: 26)
                     .overlay(
                         RoundedRectangle(cornerRadius: CornerRadius.v2)
-                            .stroke(isChecked ? Color.ink : Color.hairlineStrong, lineWidth: 0.5)
+                            .stroke(item.isChecked ? Color.ink : Color.hairlineStrong, lineWidth: 0.5)
                     )
                     .overlay(
                         Image(systemName: "checkmark")
                             .font(.system(size: 12, weight: .light))
                             .foregroundStyle(Color.bg)
-                            .opacity(isChecked ? 1 : 0)
+                            .opacity(item.isChecked ? 1 : 0)
                     )
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(item.name)
                         .font(.custom("HiraMinProN-W3", size: 16))
-                        .foregroundStyle(isChecked ? Color.muted : Color.ink)
-                        .strikethrough(isChecked, color: Color.muted)
+                        .foregroundStyle(item.isChecked ? Color.muted : Color.ink)
+                        .strikethrough(item.isChecked, color: Color.muted)
                     Text(item.recipeText)
                         .font(.system(size: 11))
                         .foregroundStyle(Color.sub)
@@ -937,7 +1345,7 @@ private struct ShoppingListRow: View {
 
                 Text("\(item.amountText)\(item.unit)")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isChecked ? Color.muted : Color.ink)
+                    .foregroundStyle(item.isChecked ? Color.muted : Color.ink)
             }
             .padding(.vertical, 16)
             .contentShape(Rectangle())

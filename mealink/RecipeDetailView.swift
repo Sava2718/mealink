@@ -7,6 +7,9 @@ struct RecipeDetailView: View, Hashable {
 
     @StateObject private var viewModel = RecipeDetailViewModel()
     @Environment(\.dismiss) private var dismiss
+    @State private var shoppingListMessage: String?
+    @State private var isAddingMissingToShoppingList = false
+    private let shoppingListRepository = SupabaseShoppingListRepository()
 
     var body: some View {
         ZStack {
@@ -38,7 +41,9 @@ struct RecipeDetailView: View, Hashable {
                             onFavoriteToggle: { Task { await viewModel.toggleFavorite() } }
                         )
                         TitleSection(recipe: recipe)
-                        IngredientsSection(recipe: recipe)
+                        IngredientsSection(recipe: recipe) {
+                            addMissingIngredientsToShoppingList(recipe)
+                        }
                         CTASection(viewModel: viewModel)
                         RecipeStepsView(
                             recipeId: recipe.id,
@@ -54,11 +59,11 @@ struct RecipeDetailView: View, Hashable {
             }
 
             // Toast
-            if viewModel.showSuccessToast || viewModel.showMealRecordedToast {
+            if viewModel.showSuccessToast || viewModel.showMealRecordedToast || shoppingListMessage != nil {
                 VStack {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill").font(.system(size: 14))
-                        Text(viewModel.showMealRecordedToast ? "今日作ったご飯に追加しました" : "今日の献立に追加しました")
+                        Text(shoppingListMessage ?? (viewModel.showMealRecordedToast ? "今日作ったご飯に追加しました" : "今日の献立に追加しました"))
                             .font(.system(size: 13, weight: .semibold))
                             .tracking(0.5)
                     }
@@ -73,6 +78,7 @@ struct RecipeDetailView: View, Hashable {
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showSuccessToast)
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showMealRecordedToast)
+                .animation(.spring(response: 0.4, dampingFraction: 0.75), value: shoppingListMessage)
             }
 
             if viewModel.showCookedConfirmation {
@@ -102,6 +108,40 @@ struct RecipeDetailView: View, Hashable {
 
     static func == (lhs: RecipeDetailView, rhs: RecipeDetailView) -> Bool { lhs.recipeId == rhs.recipeId }
     func hash(into hasher: inout Hasher) { hasher.combine(recipeId) }
+
+    private func addMissingIngredientsToShoppingList(_ recipe: RecipeDetail) {
+        Task {
+            guard !isAddingMissingToShoppingList, let shoppingListRepository else { return }
+            let missingIngredients = recipe.ingredients.filter { $0.status == .missing && $0.ingredientId != nil }
+            guard !missingIngredients.isEmpty else { return }
+
+            isAddingMissingToShoppingList = true
+            defer { isAddingMissingToShoppingList = false }
+
+            do {
+                for ingredient in missingIngredients {
+                    guard let ingredientId = ingredient.ingredientId else { continue }
+                    try await shoppingListRepository.addItem(
+                        ShoppingListInsertRequest(
+                            ingredientId: ingredientId,
+                            name: ingredient.name,
+                            quantity: ingredient.shortageAmount ?? Double(ingredient.requiredAmount ?? 1),
+                            unit: ingredient.requiredUnit,
+                            source: "recipe_shortage",
+                            sourceRecipeId: recipe.id
+                        )
+                    )
+                }
+                shoppingListMessage = "不足食材を買い物リストに追加しました"
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                shoppingListMessage = nil
+            } catch {
+                shoppingListMessage = "買い物リストへの追加に失敗しました"
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                shoppingListMessage = nil
+            }
+        }
+    }
 }
 
 // MARK: - Cooked Confirmation Overlay
@@ -354,6 +394,7 @@ private struct RecipeMetric: View {
 
 private struct IngredientsSection: View {
     let recipe: RecipeDetail
+    let onAddMissingToShoppingList: () -> Void
 
     private var missingIngredients: [RecipeIngredientDetail] {
         recipe.ingredients.filter { $0.status == .missing }
@@ -416,21 +457,24 @@ private struct IngredientsSection: View {
 
             // Missing alert
             if !missingIngredients.isEmpty {
-                HStack(spacing: 14) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 18, weight: .light))
-                        .foregroundStyle(Color.ochre)
-                    VStack(alignment: .leading, spacing: 3) {
-                        EyebrowText(text: "\(missingIngredients.count) missing item\(missingIngredients.count > 1 ? "s" : "")", color: .ochre)
-                        Text(missingIngredients.map { $0.name }.joined(separator: "、") + "を買い物リストに追加")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.ink)
+                Button(action: onAddMissingToShoppingList) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.system(size: 18, weight: .light))
+                            .foregroundStyle(Color.ochre)
+                        VStack(alignment: .leading, spacing: 3) {
+                            EyebrowText(text: "\(missingIngredients.count) missing item\(missingIngredients.count > 1 ? "s" : "")", color: .ochre)
+                            Text(missingIngredients.map { $0.name }.joined(separator: "、") + "を買い物リストに追加")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.ink)
+                        }
+                        Spacer()
+                        Image(systemName: "cart.badge.plus")
+                            .font(.system(size: 14, weight: .light))
+                            .foregroundStyle(Color.ochre)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .light))
-                        .foregroundStyle(Color.ochre)
                 }
+                .buttonStyle(.plain)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
                 .overlay(
