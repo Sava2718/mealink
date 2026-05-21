@@ -201,6 +201,7 @@ private struct HomeView: View {
     @State private var isAddingRecipe = false
     @State private var showCalendar = false
     @State private var showShoppingList = false
+    @State private var showLeftovers = false
     @State private var isShowingOnboardingWelcome: Bool
 
     init(
@@ -537,9 +538,9 @@ private struct HomeView: View {
                                     }
                                     Spacer()
                                     Button {
-                                        selectedTab = 2
+                                        showLeftovers = true
                                     } label: {
-                                        Text("Record")
+                                        Text("Manage")
                                             .font(Typography.eyebrow)
                                             .tracking(1.2)
                                             .foregroundStyle(Color.sub)
@@ -555,7 +556,7 @@ private struct HomeView: View {
                                         item: item,
                                         isExpiring: expiringLeftoverIds.contains(item.id)
                                     ) {
-                                        selectedTab = 2
+                                        showLeftovers = true
                                     }
                                 }
                             }
@@ -629,11 +630,15 @@ private struct HomeView: View {
                     await loadData()
                 }
             }
+            .navigationDestination(isPresented: $showLeftovers) {
+                LeftoverStockView()
+            }
             .onChange(of: popToRootID) { _, _ in
                 navigationPath = NavigationPath()
                 isAddingRecipe = false
                 showCalendar = false
                 showShoppingList = false
+                showLeftovers = false
             }
         }
     }

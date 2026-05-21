@@ -9,6 +9,7 @@ struct InventoryDeductionResult {
         let unit: String
         let wasEmpty: Bool   // 在庫不足だった
     }
+    let cookingEventId: UUID?
     let deducted: [Item]
     let missing: [String]    // 在庫が無かった食材名
 }
@@ -34,6 +35,7 @@ final class InventoryDeductionService {
 
         var deducted: [InventoryDeductionResult.Item] = []
         var missing: [String] = []
+        let cookingEventId = try await createCookingEvent(recipe: recipe, userId: userId)
 
         for ingredient in recipe.ingredients where ingredient.status != .seasoning {
             guard let ingredientId = ingredient.ingredientId,
@@ -106,8 +108,60 @@ final class InventoryDeductionService {
             }
         }
 
-        return InventoryDeductionResult(deducted: deducted, missing: missing)
+        return InventoryDeductionResult(cookingEventId: cookingEventId, deducted: deducted, missing: missing)
     }
+
+    private func createCookingEvent(recipe: RecipeDetail, userId: UUID) async throws -> UUID {
+        guard let client else { throw DeductionError.notAuthenticated }
+
+        let payload = CookingEventInsertPayload(
+            user_id: userId,
+            source_recipe_id: recipe.id,
+            title: recipe.name,
+            servings_made: Double(recipe.servings ?? 1),
+            used_ingredients: recipe.ingredients
+                .filter { $0.status != .seasoning }
+                .map {
+                    UsedIngredientSnapshot(
+                        ingredient_id: $0.ingredientId,
+                        name: $0.name,
+                        amount: $0.requiredAmount,
+                        unit: $0.requiredUnit
+                    )
+                },
+            was_edited: false,
+            notes: nil
+        )
+
+        let response = try await client
+            .from("cooking_events")
+            .insert(payload, returning: .representation)
+            .single()
+            .execute()
+        let row: CookingEventIdRow = try JSONDecoderUtil.decode(CookingEventIdRow.self, from: response.data)
+        return row.id
+    }
+}
+
+private struct CookingEventInsertPayload: Encodable {
+    let user_id: UUID
+    let source_recipe_id: UUID?
+    let title: String
+    let servings_made: Double
+    let used_ingredients: [UsedIngredientSnapshot]
+    let was_edited: Bool
+    let notes: String?
+}
+
+private struct UsedIngredientSnapshot: Encodable {
+    let ingredient_id: UUID?
+    let name: String
+    let amount: Double?
+    let unit: String
+}
+
+private struct CookingEventIdRow: Decodable {
+    let id: UUID
 }
 
 enum DeductionError: LocalizedError {

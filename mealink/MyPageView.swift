@@ -14,6 +14,8 @@ struct MyPageView: View {
     @State private var showSettings = false
     @State private var showCalendar = false
     @State private var showFavorites = false
+    @State private var showLeftovers = false
+    @State private var showMyRecipes = false
 
     init(dataProvider: any DataProvider, popToRootID: Int = 0) {
         self.dataProvider = dataProvider
@@ -30,7 +32,9 @@ struct MyPageView: View {
                         viewModel: viewModel,
                         showSettings: $showSettings,
                         showCalendar: $showCalendar,
-                        showFavorites: $showFavorites
+                        showFavorites: $showFavorites,
+                        showLeftovers: $showLeftovers,
+                        showMyRecipes: $showMyRecipes
                     )
                 }
             }
@@ -48,11 +52,19 @@ struct MyPageView: View {
                     onBack: { showFavorites = false }
                 )
             }
+            .navigationDestination(isPresented: $showLeftovers) {
+                LeftoverStockView()
+            }
+            .navigationDestination(isPresented: $showMyRecipes) {
+                MyRecipesPlaceholderView()
+            }
             .task { await viewModel.refresh() }
             .onChange(of: popToRootID) { _, _ in
                 showSettings = false
                 showCalendar = false
                 showFavorites = false
+                showLeftovers = false
+                showMyRecipes = false
             }
         }
     }
@@ -65,20 +77,8 @@ private struct MyPageContent: View {
     @Binding var showSettings: Bool
     @Binding var showCalendar: Bool
     @Binding var showFavorites: Bool
-
-    private let nutritionData: [(en: String, jp: String, value: Double)] = [
-        ("Protein",  "タンパク質", 0.75),
-        ("Fat",      "脂質",     0.60),
-        ("Carbs",    "炭水化物",  0.85),
-        ("Fiber",    "食物繊維",  0.45),
-        ("Vitamins", "ビタミン",  0.70),
-    ]
-
-    private let meals: [(tag: String, menu: String, muted: Bool)] = [
-        ("朝 · MORNING", "トースト・目玉焼き", false),
-        ("昼 · NOON",    "コンビニ弁当",       false),
-        ("夜 · EVENING", "未記録",             true),
-    ]
+    @Binding var showLeftovers: Bool
+    @Binding var showMyRecipes: Bool
 
     var body: some View {
         ScrollView {
@@ -86,7 +86,12 @@ private struct MyPageContent: View {
 
                 // ── Header ────────────────────────────────────────
                 HStack(alignment: .top) {
-                    EyebrowText(text: "Today · Health")
+                    VStack(alignment: .leading, spacing: 6) {
+                        EyebrowText(text: "Records")
+                        Text("作ったものを残しておく")
+                            .font(.custom("HiraMinProN-W6", size: 24))
+                            .foregroundStyle(Color.ink)
+                    }
                     Spacer()
                     Button { showSettings = true } label: {
                         RoundedRectangle(cornerRadius: CornerRadius.v2)
@@ -106,103 +111,27 @@ private struct MyPageContent: View {
 
                 HairlineView()
 
-                // ── Score ─────────────────────────────────────────
-                VStack(alignment: .leading, spacing: 0) {
-                    EyebrowText(text: "Today's score")
-
-                    HStack(alignment: .bottom, spacing: 10) {
-                        Text("78")
-                            .font(.custom("HiraMinProN-W6", size: 96))
-                            .foregroundStyle(Color.ink)
-                            .kerning(-3)
-
-                        Text("/ 100")
-                            .font(.system(size: 14))
-                            .foregroundStyle(Color.sub)
-                            .padding(.bottom, 14)
-
-                        Spacer()
-
-                        Text("↑ +6 from yesterday")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.sage)
-                            .padding(.bottom, 14)
-                    }
-                    .padding(.top, 8)
-
-                    HStack(spacing: 0) {
-                        Rectangle()
-                            .fill(Color.ink)
-                            .frame(width: 2)
-                        Text("あと野菜を一品食べると、バランスが整います。")
-                            .font(.custom("HiraMinProN-W3", size: 13))
-                            .foregroundStyle(Color.ink)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.surface)
-                    }
-                    .padding(.top, 14)
-                }
-                .padding(.horizontal, 22)
-                .padding(.top, 28)
-                .padding(.bottom, 32)
-
-                HairlineView()
-
-                // ── Nutrition ─────────────────────────────────────
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 4) {
-                        EyebrowText(text: "Nutrition")
-                        Text("栄養バランス")
+                        EyebrowText(text: "Library")
+                        Text("記録を見る")
                             .font(.custom("HiraMinProN-W6", size: 15))
                             .foregroundStyle(Color.ink)
                     }
-                    .padding(.bottom, 20)
+                    .padding(.bottom, 10)
 
-                    VStack(spacing: 16) {
-                        ForEach(nutritionData, id: \.en) { item in
-                            NutritionRowV2(en: item.en, jp: item.jp, value: item.value)
-                        }
-                    }
-                }
-                .padding(.horizontal, 22)
-                .padding(.top, 28)
-
-                // ── Meals ─────────────────────────────────────────
-                VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        EyebrowText(text: "Today's meals")
-                        Text("今日の食事")
-                            .font(.custom("HiraMinProN-W6", size: 15))
-                            .foregroundStyle(Color.ink)
-                    }
-                    .padding(.bottom, 0)
-                    .padding(.top, 28)
-
-                    ForEach(Array(meals.enumerated()), id: \.offset) { i, meal in
-                        HStack(spacing: 16) {
-                            EyebrowText(text: meal.tag)
-                                .frame(width: 100, alignment: .leading)
-                            Text(meal.menu)
-                                .font(.custom("HiraMinProN-W3", size: 15))
-                                .foregroundStyle(meal.muted ? Color.muted : Color.ink)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .light))
-                                .foregroundStyle(Color.muted)
-                        }
-                        .padding(.vertical, 14)
-                        .overlay(alignment: .top) { HairlineView() }
-                        .overlay(alignment: .bottom) {
-                            if i == meals.count - 1 { HairlineView() }
-                        }
-                    }
-                }
-                .padding(.horizontal, 22)
-
-                // ── Links ─────────────────────────────────────────
-                VStack(spacing: 0) {
+                    MyPageLinkRow(
+                        icon: "takeoutbag.and.cup.and.straw",
+                        eyebrow: "Leftovers",
+                        title: "作り置き",
+                        action: { showLeftovers = true }
+                    )
+                    MyPageLinkRow(
+                        icon: "book.closed",
+                        eyebrow: "My recipes",
+                        title: "マイレシピ・調理履歴",
+                        action: { showMyRecipes = true }
+                    )
                     MyPageLinkRow(
                         icon: "heart",
                         eyebrow: "Favorites",
@@ -223,6 +152,53 @@ private struct MyPageContent: View {
             .padding(.bottom, 80)
         }
         .background(Color.bg)
+    }
+}
+
+private struct MyRecipesPlaceholderView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Button { dismiss() } label: {
+                    RoundedRectangle(cornerRadius: CornerRadius.v2)
+                        .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                        .frame(width: 34, height: 34)
+                        .overlay(
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 15, weight: .light))
+                                .foregroundStyle(Color.ink)
+                        )
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                EyebrowText(text: "My recipes")
+                Spacer()
+                Color.clear.frame(width: 34, height: 34)
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
+
+            HairlineView()
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("マイレシピ・調理履歴")
+                    .font(.custom("HiraMinProN-W6", size: 24))
+                    .foregroundStyle(Color.ink)
+                Text("作った料理からもう一度作る導線は、調理完了フローと合わせて次のフェーズでつなぎます。")
+                    .font(Typography.small)
+                    .foregroundStyle(Color.sub)
+                    .lineSpacing(3)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 28)
+
+            Spacer()
+        }
+        .background(Color.bg)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
     }
 }
 
@@ -261,52 +237,6 @@ private struct MyPageLinkRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-// MARK: - Nutrition Row v2
-
-private struct NutritionRowV2: View {
-    let en: String
-    let jp: String
-    let value: Double
-
-    var body: some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(en.uppercased())
-                        .font(.system(size: 11, weight: .semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(Color.muted)
-                    Text(jp)
-                        .font(.custom("HiraMinProN-W3", size: 14))
-                        .foregroundStyle(Color.ink)
-                }
-                Spacer()
-                HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    Text("\(Int(value * 100))")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Color.ink)
-                    Text("%")
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.sub)
-                }
-            }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Rectangle()
-                        .fill(Color.hairline)
-                        .frame(height: 1)
-                    Rectangle()
-                        .fill(Color.ink)
-                        .frame(width: geo.size.width * CGFloat(value), height: 2)
-                        .offset(y: -0.5)
-                }
-            }
-            .frame(height: 2)
-        }
     }
 }
 

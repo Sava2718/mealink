@@ -63,6 +63,7 @@ struct LeftoverStockInsertRequest {
 protocol LeftoverStockRepository {
     func fetchActiveItems() async throws -> [LeftoverStockItem]
     func addItem(_ request: LeftoverStockInsertRequest) async throws
+    func addStock(cookingEventId: UUID, remainingPercent: Double, bestBefore: String?, storageLocation: String) async throws
     func consume(id: UUID, remainingQuantity: Double) async throws
 }
 
@@ -110,12 +111,22 @@ final class SupabaseLeftoverStockRepository: LeftoverStockRepository {
             .execute()
         let eventRow: CookingEventIdRow = try JSONDecoderUtil.decode(CookingEventIdRow.self, from: eventResponse.data)
 
+        try await addStock(
+            cookingEventId: eventRow.id,
+            remainingPercent: 100,
+            bestBefore: request.bestBefore,
+            storageLocation: "冷蔵"
+        )
+    }
+
+    func addStock(cookingEventId: UUID, remainingPercent: Double, bestBefore: String?, storageLocation: String) async throws {
+        let uid = try requireUserId()
         let stockPayload = LeftoverStockInsertPayload(
             user_id: uid,
-            cooking_event_id: eventRow.id,
-            remaining_percent: 100,
-            best_before: request.bestBefore,
-            storage_location: "冷蔵",
+            cooking_event_id: cookingEventId,
+            remaining_percent: min(max(remainingPercent, 0), 100),
+            best_before: bestBefore,
+            storage_location: storageLocation,
             notes: nil
         )
 

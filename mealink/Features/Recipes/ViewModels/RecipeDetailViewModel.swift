@@ -35,6 +35,7 @@ final class RecipeDetailViewModel: ObservableObject {
     #if canImport(Supabase)
     private var favoriteRepo: FavoriteRepository?
     private var inventoryDeductionService: InventoryDeductionService?
+    private var leftoverRepo: SupabaseLeftoverStockRepository?
     #endif
 
     // MARK: - Initialization
@@ -47,6 +48,7 @@ final class RecipeDetailViewModel: ObservableObject {
         if SupabaseClients.shared.client != nil {
             self.favoriteRepo = FavoriteRepository()
             self.inventoryDeductionService = InventoryDeductionService()
+            self.leftoverRepo = SupabaseLeftoverStockRepository()
         }
         #endif
     }
@@ -180,8 +182,8 @@ final class RecipeDetailViewModel: ObservableObject {
         #endif
     }
 
-    /// Complete cooking from the final recipe step: deduct inventory and record today's dinner.
-    func completeCooking() async {
+    /// Complete cooking from the final recipe step, then record eating and/or leftovers.
+    func completeCooking(outcome: CookingCompletionOutcome, leftoverDefaultDays: Int) async {
         guard !isCompletingCooking else { return }
         guard let recipe else { return }
 
@@ -189,9 +191,11 @@ final class RecipeDetailViewModel: ObservableObject {
         defer { isCompletingCooking = false }
 
         #if canImport(Supabase)
+        var cookingEventId: UUID?
         if let service = inventoryDeductionService {
             do {
                 let result = try await service.deduct(recipe: recipe)
+                cookingEventId = result.cookingEventId
                 cookedResult = result
                 showCookedResultSheet = true
             } catch {
@@ -200,9 +204,51 @@ final class RecipeDetailViewModel: ObservableObject {
                 return
             }
         }
-        #endif
 
+        guard let cookingEventId else {
+            errorMessage = "調理記録の作成に失敗しました"
+            return
+        }
+
+        do {
+            if outcome.consumedPercent > 0 {
+                guard let mealRecordRepo else {
+                    errorMessage = "記録機能が利用できません"
+                    return
+                }
+                _ = try await mealRecordRepo.recordCookingEvent(
+                    date: DateFormatterUtil.todayString(),
+                    mealSlot: "dinner",
+                    cookingEventId: cookingEventId,
+                    recipeId: recipe.id,
+                    consumedPercent: outcome.consumedPercent
+                )
+            }
+
+            if outcome.leftoverPercent > 0 {
+                guard let leftoverRepo else {
+                    errorMessage = "作り置き機能が利用できません"
+                    return
+                }
+                try await leftoverRepo.addStock(
+                    cookingEventId: cookingEventId,
+                    remainingPercent: outcome.leftoverPercent,
+                    bestBefore: bestBeforeString(days: leftoverDefaultDays),
+                    storageLocation: "冷蔵"
+                )
+            }
+
+            showMealRecordedToast = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                self?.showMealRecordedToast = false
+            }
+        } catch {
+            print("❌ [RecipeDetailViewModel] Error recording cooking result: \(error.localizedDescription)")
+            errorMessage = "調理後の記録に失敗しました: \(error.localizedDescription)"
+        }
+        #else
         await recordTodaysDinner()
+        #endif
     }
 
     /// Record today's dinner after finishing the recipe steps.
@@ -229,6 +275,39 @@ final class RecipeDetailViewModel: ObservableObject {
         } catch {
             print("❌ [RecipeDetailViewModel] Error recording meal: \(error.localizedDescription)")
             errorMessage = "記録に失敗しました: \(error.localizedDescription)"
+        }
+    }
+
+    private func bestBeforeString(days: Int) -> String {
+        let date = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
+        return DateFormatterUtil.toString(date)
+    }
+}
+
+enum CookingCompletionOutcome {
+    case ateAll
+    case leftHalf
+    case leftAll
+
+    var consumedPercent: Double {
+        switch self {
+        case .ateAll:
+            return 100
+        case .leftHalf:
+            return 50
+        case .leftAll:
+            return 0
+        }
+    }
+
+    var leftoverPercent: Double {
+        switch self {
+        case .ateAll:
+            return 0
+        case .leftHalf:
+            return 50
+        case .leftAll:
+            return 100
         }
     }
 }

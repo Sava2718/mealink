@@ -164,6 +164,88 @@ final class MealRecordRepository: MealRecordRepositoryProtocol {
         return recordId
     }
 
+    func recordCookingEvent(
+        date: String,
+        mealSlot: String,
+        cookingEventId: UUID,
+        recipeId: UUID?,
+        consumedPercent: Double
+    ) async throws -> UUID {
+        let uid = try requireUserId()
+
+        struct MealRecordPayload: Encodable {
+            let user_id: UUID
+            let record_date: String
+            let meal_slot: String
+            let cooking_event_id: UUID
+            let consumed_percent: Double
+        }
+
+        let payload = MealRecordPayload(
+            user_id: uid,
+            record_date: date,
+            meal_slot: mealSlot,
+            cooking_event_id: cookingEventId,
+            consumed_percent: consumedPercent
+        )
+
+        _ = try await client
+            .from("meal_records")
+            .upsert(payload, onConflict: "user_id,record_date,meal_slot", returning: .minimal)
+            .execute()
+
+        let response = try await client
+            .from("meal_records")
+            .select("id")
+            .eq("user_id", value: uid.uuidString)
+            .eq("record_date", value: date)
+            .eq("meal_slot", value: mealSlot)
+            .limit(1)
+            .execute()
+
+        let rows: [MealRecordIdRow] = try JSONDecoderUtil.decode([MealRecordIdRow].self, from: response.data)
+        guard let recordId = rows.first?.id else {
+            throw NSError(
+                domain: "MealRecord",
+                code: -1,
+                userInfo: [NSLocalizedDescriptionKey: "Meal record was not found after cooking event upsert"]
+            )
+        }
+
+        if let recipeId {
+            let existingResponse = try await client
+                .from("meal_record_recipes")
+                .select("id")
+                .eq("meal_record_id", value: recordId.uuidString)
+                .eq("recipe_id", value: recipeId.uuidString)
+                .limit(1)
+                .execute()
+            let existingRows: [MealRecordRecipeIdRow] = try JSONDecoderUtil.decode([MealRecordRecipeIdRow].self, from: existingResponse.data)
+
+            if existingRows.isEmpty {
+                let allRecipeResponse = try await client
+                    .from("meal_record_recipes")
+                    .select("id")
+                    .eq("meal_record_id", value: recordId.uuidString)
+                    .execute()
+                let allRecipeRows: [MealRecordRecipeIdRow] = try JSONDecoderUtil.decode([MealRecordRecipeIdRow].self, from: allRecipeResponse.data)
+
+                struct MealRecordRecipePayload: Encodable {
+                    let meal_record_id: UUID
+                    let recipe_id: UUID
+                    let sort_order: Int
+                }
+
+                try await client
+                    .from("meal_record_recipes")
+                    .insert(MealRecordRecipePayload(meal_record_id: recordId, recipe_id: recipeId, sort_order: allRecipeRows.count))
+                    .execute()
+            }
+        }
+
+        return recordId
+    }
+
     func fetchCalendarMeals(startDate: String, endDate: String, mealSlot: String) async throws -> [CalendarMealItem] {
         print("📅 [MealRecord] Fetching calendar from \(startDate) to \(endDate)")
 

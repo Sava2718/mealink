@@ -142,45 +142,57 @@ private struct OnboardingIngredientCard: View {
                         .foregroundStyle(Color.muted)
                 }
                 Spacer()
-                Text(count > 0 ? "\(count)" : "")
-                    .font(.custom("HiraMinProN-W6", size: 24))
-                    .foregroundStyle(Color.ink)
-                    .frame(width: 32, height: 30, alignment: .trailing)
+                if count > 0 {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.bg)
+                        .frame(width: 24, height: 24)
+                        .background(Color.ink)
+                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                }
             }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onIncrement)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 0) {
                 Button(action: onDecrement) {
                     Image(systemName: "minus")
-                        .font(.system(size: 12, weight: .medium))
-                        .frame(width: 30, height: 28)
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(count > 0 ? Color.ink : Color.muted)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: CornerRadius.v2)
-                                .stroke(Color.hairlineStrong, lineWidth: 0.5)
-                        )
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(count == 0)
 
+                Text("\(count)")
+                    .font(.custom("HiraMinProN-W6", size: 20))
+                    .foregroundStyle(count > 0 ? Color.ink : Color.muted)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Color.hairlineStrong).frame(width: 0.5)
+                    }
+                    .overlay(alignment: .trailing) {
+                        Rectangle().fill(Color.hairlineStrong).frame(width: 0.5)
+                    }
+
                 Button(action: onIncrement) {
                     Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .medium))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(count > 0 ? Color.bg : Color.ink)
+                        .frame(width: 44, height: 44)
                         .background(count > 0 ? Color.ink : Color.clear)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: CornerRadius.v2)
-                                .stroke(count > 0 ? Color.ink : Color.hairlineStrong, lineWidth: 0.5)
-                        )
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
+            .overlay(
+                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                    .stroke(count > 0 ? Color.ink : Color.hairlineStrong, lineWidth: 0.5)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
         }
         .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
         .background(count > 0 ? Color.surface : Color.bg)
         .overlay(
             RoundedRectangle(cornerRadius: CornerRadius.v2)
