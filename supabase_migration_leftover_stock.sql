@@ -2,12 +2,12 @@ create table if not exists public.leftover_stock (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   cooking_event_id uuid not null references public.cooking_events(id) on delete cascade,
-  remaining_percent numeric not null default 100,
   best_before date,
   storage_location text,
   notes text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  remaining_ratio numeric not null default 1 check (remaining_ratio >= 0 and remaining_ratio <= 1)
 );
 
 alter table public.leftover_stock enable row level security;

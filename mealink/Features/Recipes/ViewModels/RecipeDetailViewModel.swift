@@ -182,8 +182,8 @@ final class RecipeDetailViewModel: ObservableObject {
         #endif
     }
 
-    /// Complete cooking from the final recipe step, then record eating and/or leftovers.
-    func completeCooking(outcome: CookingCompletionOutcome, leftoverDefaultDays: Int) async {
+    /// Complete cooking from the final recipe step, then store the cooked meal as leftover stock.
+    func completeCooking(leftoverDefaultDays: Int) async {
         guard !isCompletingCooking else { return }
         guard let recipe else { return }
 
@@ -211,32 +211,16 @@ final class RecipeDetailViewModel: ObservableObject {
         }
 
         do {
-            if outcome.consumedPercent > 0 {
-                guard let mealRecordRepo else {
-                    errorMessage = "記録機能が利用できません"
-                    return
-                }
-                _ = try await mealRecordRepo.recordCookingEvent(
-                    date: DateFormatterUtil.todayString(),
-                    mealSlot: "dinner",
-                    cookingEventId: cookingEventId,
-                    recipeId: recipe.id,
-                    consumedPercent: outcome.consumedPercent
-                )
+            guard let leftoverRepo else {
+                errorMessage = "作り置き機能が利用できません"
+                return
             }
-
-            if outcome.leftoverPercent > 0 {
-                guard let leftoverRepo else {
-                    errorMessage = "作り置き機能が利用できません"
-                    return
-                }
-                try await leftoverRepo.addStock(
-                    cookingEventId: cookingEventId,
-                    remainingPercent: outcome.leftoverPercent,
-                    bestBefore: bestBeforeString(days: leftoverDefaultDays),
-                    storageLocation: "冷蔵"
-                )
-            }
+            try await leftoverRepo.addStock(
+                cookingEventId: cookingEventId,
+                remainingRatio: 1,
+                bestBefore: bestBeforeString(days: leftoverDefaultDays),
+                storageLocation: "冷蔵"
+            )
 
             showMealRecordedToast = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
@@ -281,34 +265,6 @@ final class RecipeDetailViewModel: ObservableObject {
     private func bestBeforeString(days: Int) -> String {
         let date = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
         return DateFormatterUtil.toString(date)
-    }
-}
-
-enum CookingCompletionOutcome {
-    case ateAll
-    case leftHalf
-    case leftAll
-
-    var consumedPercent: Double {
-        switch self {
-        case .ateAll:
-            return 100
-        case .leftHalf:
-            return 50
-        case .leftAll:
-            return 0
-        }
-    }
-
-    var leftoverPercent: Double {
-        switch self {
-        case .ateAll:
-            return 0
-        case .leftHalf:
-            return 50
-        case .leftAll:
-            return 100
-        }
     }
 }
 

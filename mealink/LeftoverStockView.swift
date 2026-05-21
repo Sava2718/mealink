@@ -9,10 +9,14 @@ struct LeftoverStockView: View {
     @State private var quantity = "1"
     @State private var unit = "食"
     @State private var isLoading = false
+    @State private var consumeTarget: LeftoverStockItem?
+    @State private var consumeRatio = 0.25
+    @State private var isRecordingConsumption = false
     @State private var errorMessage: String?
     @State private var successMessage: String?
 
     private let repository = SupabaseLeftoverStockRepository()
+    private let mealRecordRepository = MealRecordRepository()
 
     var body: some View {
         ScrollView {
@@ -42,8 +46,7 @@ struct LeftoverStockView: View {
                             if index > 0 { HairlineView() }
                             LeftoverStockRow(
                                 item: item,
-                                onEatOne: { Task { await consumeOne(item) } },
-                                onEatAll: { Task { await consumeAll(item) } }
+                                onEat: { openConsumeSheet(item) }
                             )
                         }
                     }
@@ -57,6 +60,21 @@ struct LeftoverStockView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .task { await load() }
+        .sheet(item: $consumeTarget) { item in
+            LeftoverConsumeSheet(
+                item: item,
+                consumeRatio: $consumeRatio,
+                isRecording: isRecordingConsumption,
+                onCancel: {
+                    consumeTarget = nil
+                },
+                onConfirm: {
+                    Task { await recordConsumption(item) }
+                }
+            )
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
+        }
     }
 
     private var header: some View {
@@ -207,23 +225,50 @@ struct LeftoverStockView: View {
         }
     }
 
-    private func consumeOne(_ item: LeftoverStockItem) async {
+    private func openConsumeSheet(_ item: LeftoverStockItem) {
+        consumeRatio = min(0.25, max(item.remainingRatio, 0.01))
+        consumeTarget = item
+    }
+
+    private func recordConsumption(_ item: LeftoverStockItem) async {
         guard let repository else { return }
+        guard let mealRecordRepository else {
+            errorMessage = "食事記録機能が利用できません"
+            return
+        }
+
+        isRecordingConsumption = true
+        defer { isRecordingConsumption = false }
+
         do {
-            try await repository.consume(id: item.id, remainingQuantity: item.quantity - 25)
+            let consumed = min(max(consumeRatio, 0), item.remainingRatio)
+            try await repository.updateRemainingRatio(id: item.id, remainingRatio: item.remainingRatio - consumed)
+            _ = try await mealRecordRepository.recordCookingEvent(
+                date: DateFormatterUtil.todayString(),
+                mealSlot: currentMealSlot,
+                cookingEventId: item.cookingEventId,
+                recipeId: item.sourceRecipeId,
+                consumedPercent: consumed * 100
+            )
+            consumeTarget = nil
+            successMessage = "食事を記録しました"
             await load()
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    private func consumeAll(_ item: LeftoverStockItem) async {
-        guard let repository else { return }
-        do {
-            try await repository.consume(id: item.id, remainingQuantity: 0)
-            await load()
-        } catch {
-            errorMessage = error.localizedDescription
+    private var currentMealSlot: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<11:
+            return "breakfast"
+        case 11..<16:
+            return "lunch"
+        case 16..<22:
+            return "dinner"
+        default:
+            return "snack"
         }
     }
 
@@ -235,8 +280,7 @@ struct LeftoverStockView: View {
 
 private struct LeftoverStockRow: View {
     let item: LeftoverStockItem
-    let onEatOne: () -> Void
-    let onEatAll: () -> Void
+    let onEat: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -252,25 +296,140 @@ private struct LeftoverStockRow: View {
                 Text(item.name)
                     .font(Typography.bodySerif)
                     .foregroundStyle(Color.ink)
+                Text(item.statusText)
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.sub)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Rectangle()
+                            .fill(Color.hairline)
+                            .frame(height: 2)
+                        Rectangle()
+                            .fill(item.remainingRatio > 0.5 ? Color.sage : Color.ochre)
+                            .frame(width: geo.size.width * CGFloat(max(min(item.remainingRatio, 1), 0)), height: 2)
+                    }
+                }
+                .frame(height: 2)
                 HStack(spacing: 8) {
-                    Text(item.quantityText)
                     if let bestBefore = item.bestBefore {
-                        Text("· \(ExpiryDateFormatter.formatExpiry(bestBefore))")
+                        Text(ExpiryDateFormatter.formatExpiry(bestBefore))
+                    }
+                    if let storageLocation = item.storageLocation {
+                        Text("· \(storageLocation)")
                     }
                 }
                 .font(Typography.caption)
                 .foregroundStyle(Color.sub)
             }
             Spacer()
-            VStack(spacing: 8) {
-                Button("食べた", action: onEatOne)
+            Button(action: onEat) {
+                Text("食べた")
                     .font(Typography.captionSemibold)
                     .foregroundStyle(Color.ink)
-                Button("全部", action: onEatAll)
-                    .font(Typography.captionSemibold)
-                    .foregroundStyle(Color.clay)
+                    .frame(width: 58, height: 34)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                            .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                    )
             }
+            .buttonStyle(.plain)
         }
         .padding(.vertical, 14)
+    }
+}
+
+private struct LeftoverConsumeSheet: View {
+    let item: LeftoverStockItem
+    @Binding var consumeRatio: Double
+    let isRecording: Bool
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    private var clampedRatio: Double {
+        min(max(consumeRatio, lowerBound), item.remainingRatio)
+    }
+
+    private var lowerBound: Double {
+        min(0.1, max(item.remainingRatio, 0.01))
+    }
+
+    private var consumedText: String {
+        "\(Int((clampedRatio * 100).rounded()))%"
+    }
+
+    private var remainingText: String {
+        "\(Int(((item.remainingRatio - clampedRatio) * 100).rounded()))%"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                EyebrowText(text: "Meal record")
+                Text(item.name)
+                    .font(.custom("HiraMinProN-W6", size: 22))
+                    .foregroundStyle(Color.ink)
+            }
+            .padding(.bottom, 18)
+
+            Text("今回食べた量")
+                .font(Typography.captionSemibold)
+                .foregroundStyle(Color.sub)
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(consumedText)
+                    .font(.custom("HiraMinProN-W6", size: 42))
+                    .foregroundStyle(Color.ink)
+                Text("食べた")
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.sub)
+                Spacer()
+                Text("残り \(remainingText)")
+                    .font(Typography.captionSemibold)
+                    .foregroundStyle(Color.sage)
+            }
+            .padding(.top, 8)
+
+            Slider(
+                value: Binding(
+                    get: { clampedRatio },
+                    set: { consumeRatio = min(max($0, lowerBound), item.remainingRatio) }
+                ),
+                in: lowerBound...max(item.remainingRatio, lowerBound),
+                step: 0.1
+            )
+            .tint(Color.ink)
+            .padding(.top, 8)
+
+            HStack {
+                Text("\(Int((lowerBound * 100).rounded()))%")
+                Spacer()
+                Text(item.quantityText)
+            }
+            .font(Typography.caption)
+            .foregroundStyle(Color.muted)
+
+            HairlineView()
+                .padding(.vertical, 22)
+
+            HStack(spacing: 10) {
+                Button("キャンセル", action: onCancel)
+                    .buttonStyle(GhostButtonStyle())
+                    .disabled(isRecording)
+
+                Button {
+                    onConfirm()
+                } label: {
+                    if isRecording {
+                        ProgressView().tint(Color.bg)
+                    } else {
+                        Text("記録する")
+                    }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(isRecording)
+            }
+        }
+        .padding(22)
+        .background(Color.bg)
     }
 }

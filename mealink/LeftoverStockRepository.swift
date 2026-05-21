@@ -3,7 +3,7 @@ import Foundation
 struct LeftoverStockItem: Identifiable, Hashable, Decodable {
     let id: UUID
     let cookingEventId: UUID
-    var remainingPercent: Double
+    var remainingRatio: Double
     let bestBefore: String?
     let storageLocation: String?
     let notes: String?
@@ -15,30 +15,67 @@ struct LeftoverStockItem: Identifiable, Hashable, Decodable {
     }
 
     var quantity: Double {
-        remainingPercent
+        remainingRatio
     }
 
     var sourceRecipeId: UUID? {
         cookingEvent?.sourceRecipeId
     }
 
+    var ratioText: String {
+        "\(Int((remainingRatio * 100).rounded()))%"
+    }
+
     var quantityText: String {
-        "残り\(QuantityFormatter.format(remainingPercent))%"
+        "残り\(ratioText)"
     }
 
     var isConsumed: Bool {
-        remainingPercent <= 0
+        remainingRatio <= 0
+    }
+
+    var ageText: String {
+        guard let createdAt, let date = Self.parseDate(createdAt) else {
+            return "作成日不明"
+        }
+        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: date), to: Calendar.current.startOfDay(for: Date())).day ?? 0
+        switch days {
+        case ..<0:
+            return "今日作った"
+        case 0:
+            return "今日作った"
+        case 1:
+            return "昨日作った"
+        default:
+            return "\(days)日前に作った"
+        }
+    }
+
+    var statusText: String {
+        "\(ageText) / \(quantityText)"
     }
 
     enum CodingKeys: String, CodingKey {
         case id
         case cookingEventId = "cooking_event_id"
-        case remainingPercent = "remaining_percent"
+        case remainingRatio = "remaining_ratio"
         case bestBefore = "best_before"
         case storageLocation = "storage_location"
         case notes
         case createdAt = "created_at"
         case cookingEvent = "cooking_events"
+    }
+
+    private static func parseDate(_ value: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: value) {
+            return date
+        }
+
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: value)
     }
 }
 
@@ -63,8 +100,8 @@ struct LeftoverStockInsertRequest {
 protocol LeftoverStockRepository {
     func fetchActiveItems() async throws -> [LeftoverStockItem]
     func addItem(_ request: LeftoverStockInsertRequest) async throws
-    func addStock(cookingEventId: UUID, remainingPercent: Double, bestBefore: String?, storageLocation: String) async throws
-    func consume(id: UUID, remainingQuantity: Double) async throws
+    func addStock(cookingEventId: UUID, remainingRatio: Double, bestBefore: String?, storageLocation: String) async throws
+    func updateRemainingRatio(id: UUID, remainingRatio: Double) async throws
 }
 
 #if canImport(Supabase)
@@ -82,9 +119,9 @@ final class SupabaseLeftoverStockRepository: LeftoverStockRepository {
         let uid = try requireUserId()
         let response = try await client
             .from("leftover_stock")
-            .select("id,cooking_event_id,remaining_percent,best_before,storage_location,notes,created_at,cooking_events(title,source_recipe_id)")
+            .select("id,cooking_event_id,remaining_ratio,best_before,storage_location,notes,created_at,cooking_events(title,source_recipe_id)")
             .eq("user_id", value: uid.uuidString)
-            .gt("remaining_percent", value: 0)
+            .gt("remaining_ratio", value: 0)
             .order("best_before", ascending: true)
             .execute()
 
@@ -113,18 +150,18 @@ final class SupabaseLeftoverStockRepository: LeftoverStockRepository {
 
         try await addStock(
             cookingEventId: eventRow.id,
-            remainingPercent: 100,
+            remainingRatio: 1,
             bestBefore: request.bestBefore,
             storageLocation: "冷蔵"
         )
     }
 
-    func addStock(cookingEventId: UUID, remainingPercent: Double, bestBefore: String?, storageLocation: String) async throws {
+    func addStock(cookingEventId: UUID, remainingRatio: Double, bestBefore: String?, storageLocation: String) async throws {
         let uid = try requireUserId()
         let stockPayload = LeftoverStockInsertPayload(
             user_id: uid,
             cooking_event_id: cookingEventId,
-            remaining_percent: min(max(remainingPercent, 0), 100),
+            remaining_ratio: min(max(remainingRatio, 0), 1),
             best_before: bestBefore,
             storage_location: storageLocation,
             notes: nil
@@ -136,11 +173,11 @@ final class SupabaseLeftoverStockRepository: LeftoverStockRepository {
             .execute()
     }
 
-    func consume(id: UUID, remainingQuantity: Double) async throws {
+    func updateRemainingRatio(id: UUID, remainingRatio: Double) async throws {
         let uid = try requireUserId()
         let now = ISO8601DateFormatter().string(from: Date())
         let payload = LeftoverStockUpdatePayload(
-            remaining_percent: max(remainingQuantity, 0),
+            remaining_ratio: min(max(remainingRatio, 0), 1),
             updated_at: now
         )
 
@@ -177,14 +214,14 @@ private struct CookingEventIdRow: Decodable {
 private struct LeftoverStockInsertPayload: Encodable {
     let user_id: UUID
     let cooking_event_id: UUID
-    let remaining_percent: Double
+    let remaining_ratio: Double
     let best_before: String?
     let storage_location: String
     let notes: String?
 }
 
 private struct LeftoverStockUpdatePayload: Encodable {
-    let remaining_percent: Double
+    let remaining_ratio: Double
     let updated_at: String
 }
 #endif

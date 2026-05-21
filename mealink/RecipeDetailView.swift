@@ -64,7 +64,7 @@ struct RecipeDetailView: View, Hashable {
                 VStack {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill").font(.system(size: 14))
-                        Text(shoppingListMessage ?? (viewModel.showMealRecordedToast ? "今日作ったご飯に追加しました" : "今日の献立に追加しました"))
+                        Text(shoppingListMessage ?? (viewModel.showMealRecordedToast ? "作り置きに追加しました" : "今日の献立に追加しました"))
                             .font(.system(size: 13, weight: .semibold))
                             .tracking(0.5)
                     }
@@ -85,9 +85,9 @@ struct RecipeDetailView: View, Hashable {
             if viewModel.showCookedConfirmation {
                 CookedConfirmationOverlay(
                     isProcessing: viewModel.isCompletingCooking,
-                    onSelect: { outcome in
+                    onConfirm: {
                         viewModel.showCookedConfirmation = false
-                        Task { await viewModel.completeCooking(outcome: outcome, leftoverDefaultDays: leftoverDefaultDays) }
+                        Task { await viewModel.completeCooking(leftoverDefaultDays: leftoverDefaultDays) }
                     },
                     onCancel: {
                         viewModel.showCookedConfirmation = false
@@ -149,7 +149,7 @@ struct RecipeDetailView: View, Hashable {
 
 private struct CookedConfirmationOverlay: View {
     let isProcessing: Bool
-    let onSelect: (CookingCompletionOutcome) -> Void
+    let onConfirm: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
@@ -173,13 +173,13 @@ private struct CookedConfirmationOverlay: View {
 
                     VStack(alignment: .leading, spacing: 5) {
                         EyebrowText(text: "Complete")
-                        Text("作った後、どうしましたか？")
+                        Text("作りましたか？")
                             .font(.custom("HiraMinProN-W6", size: 22))
                             .foregroundStyle(Color.ink)
                     }
                 }
 
-                Text("使った食材を在庫から減らし、選んだ内容に合わせて食事記録と作り置きを保存します。")
+                Text("使った食材を在庫から減らして、作った料理を残量100%の作り置きとして保存します。食べた記録はあとから記録タブで残せます。")
                     .font(.custom("HiraMinProN-W3", size: 14))
                     .foregroundStyle(Color.sub)
                     .lineSpacing(5)
@@ -188,42 +188,24 @@ private struct CookedConfirmationOverlay: View {
                 HairlineView()
                     .padding(.vertical, 22)
 
-                VStack(spacing: 10) {
-                    completionButton(
-                        icon: "fork.knife",
-                        title: "全部食べた",
-                        subtitle: "食事記録だけ残す",
-                        isPrimary: true
-                    ) {
-                        onSelect(.ateAll)
-                    }
-
-                    completionButton(
-                        icon: "takeoutbag.and.cup.and.straw",
-                        title: "半分残す",
-                        subtitle: "残り50%を作り置きへ",
-                        isPrimary: false
-                    ) {
-                        onSelect(.leftHalf)
-                    }
-
-                    completionButton(
-                        icon: "snowflake",
-                        title: "全部残す",
-                        subtitle: "100%を作り置きへ",
-                        isPrimary: false
-                    ) {
-                        onSelect(.leftAll)
-                    }
-
+                HStack(spacing: 10) {
                     Button("キャンセル") {
                         onCancel()
                     }
-                    .font(Typography.captionSemibold)
-                    .foregroundStyle(Color.sub)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .buttonStyle(.plain)
+                    .buttonStyle(GhostButtonStyle())
+                    .disabled(isProcessing)
+
+                    Button {
+                        onConfirm()
+                    } label: {
+                        if isProcessing {
+                            ProgressView()
+                                .tint(Color.bg)
+                        } else {
+                            Text("作った")
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(isProcessing)
                 }
             }
@@ -236,42 +218,6 @@ private struct CookedConfirmationOverlay: View {
             .clipShape(RoundedRectangle(cornerRadius: CornerRadius.sheet))
             .padding(.horizontal, 22)
         }
-    }
-
-    private func completionButton(
-        icon: String,
-        title: String,
-        subtitle: String,
-        isPrimary: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: isProcessing ? "hourglass" : icon)
-                    .font(.system(size: 17, weight: .light))
-                    .frame(width: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(isProcessing ? "記録中..." : title)
-                        .font(.custom("HiraMinProN-W3", size: 15))
-                    Text(subtitle)
-                        .font(.system(size: 11))
-                        .foregroundStyle(isPrimary ? Color.bg.opacity(0.72) : Color.sub)
-                }
-                Spacer()
-            }
-            .foregroundStyle(isPrimary ? Color.bg : Color.ink)
-            .frame(maxWidth: .infinity)
-            .frame(height: 58)
-            .padding(.horizontal, 14)
-            .background(isPrimary ? Color.ink : Color.clear)
-            .overlay(
-                RoundedRectangle(cornerRadius: CornerRadius.v2)
-                    .stroke(isPrimary ? Color.ink : Color.hairlineStrong, lineWidth: 0.5)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
-        }
-        .buttonStyle(.plain)
-        .disabled(isProcessing)
     }
 }
 
