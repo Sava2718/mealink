@@ -294,6 +294,41 @@ private struct HomeView: View {
                             .padding(.bottom, 6)
                         }
 
+                        // ── Expiry alerts ────────────────────────────────
+                        if !expiringItems.isEmpty {
+                            VStack(spacing: 10) {
+                                ForEach(expiringItems.prefix(3)) { item in
+                                    Button { selectedTab = 1 } label: {
+                                        HStack(spacing: 14) {
+                                            Image(systemName: "exclamationmark.triangle")
+                                                .font(.system(size: 14))
+                                                .foregroundStyle(Color.ochre)
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                EyebrowText(text: expiryDaysLabel(for: item), color: Color.ochre)
+                                                Text(expiryAlertMessage(for: item))
+                                                    .font(Typography.small)
+                                                    .foregroundStyle(Color.ink)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(Color.ochre)
+                                        }
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 14)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                                .stroke(Color.ochre, lineWidth: 0.5)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 22)
+                            .padding(.top, 22)
+                            .padding(.bottom, 10)
+                        }
+
                         // ── Empty state ──────────────────────────────────
                         if plannedRecipes.isEmpty {
                             VStack(spacing: 14) {
@@ -560,40 +595,6 @@ private struct HomeView: View {
                                     }
                                 }
                             }
-                        }
-
-                        // ── Expiry alerts ────────────────────────────────
-                        if !expiringItems.isEmpty {
-                            VStack(spacing: 10) {
-                                ForEach(expiringItems.prefix(3)) { item in
-                                    Button { selectedTab = 1 } label: {
-                                        HStack(spacing: 14) {
-                                            Image(systemName: "exclamationmark.triangle")
-                                                .font(.system(size: 14))
-                                                .foregroundStyle(Color.ochre)
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                EyebrowText(text: expiryDaysLabel(for: item), color: Color.ochre)
-                                                Text(expiryAlertMessage(for: item))
-                                                    .font(Typography.small)
-                                                    .foregroundStyle(Color.ink)
-                                            }
-                                            Spacer()
-                                            Image(systemName: "chevron.right")
-                                                .font(.system(size: 12))
-                                                .foregroundStyle(Color.ochre)
-                                        }
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 14)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: CornerRadius.v2)
-                                                .stroke(Color.ochre, lineWidth: 0.5)
-                                        )
-                                    }
-                                }
-                            }
-                            .padding(.horizontal, 22)
-                            .padding(.top, 28)
-                            .padding(.bottom, 32)
                         }
 
                         Spacer().frame(height: 40)

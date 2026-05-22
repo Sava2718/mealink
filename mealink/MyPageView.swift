@@ -86,12 +86,7 @@ private struct MyPageContent: View {
 
                 // ── Header ────────────────────────────────────────
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        EyebrowText(text: "Records")
-                        Text("作ったものを残しておく")
-                            .font(.custom("HiraMinProN-W6", size: 24))
-                            .foregroundStyle(Color.ink)
-                    }
+                    EyebrowText(text: "Records")
                     Spacer()
                     Button { showSettings = true } label: {
                         RoundedRectangle(cornerRadius: CornerRadius.v2)
