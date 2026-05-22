@@ -56,7 +56,7 @@ struct MyPageView: View {
                 LeftoverStockView()
             }
             .navigationDestination(isPresented: $showMyRecipes) {
-                MyRecipesPlaceholderView()
+                MyRecipesView()
             }
             .task { await viewModel.refresh() }
             .onChange(of: popToRootID) { _, _ in
@@ -128,7 +128,7 @@ private struct MyPageContent: View {
                     )
                     MyPageLinkRow(
                         icon: "book.closed",
-                        eyebrow: "My recipes",
+                        eyebrow: "Cooked",
                         title: "マイレシピ・調理履歴",
                         action: { showMyRecipes = true }
                     )
@@ -140,8 +140,8 @@ private struct MyPageContent: View {
                     )
                     MyPageLinkRow(
                         icon: "calendar",
-                        eyebrow: "Calendar",
-                        title: "食事カレンダーを開く",
+                        eyebrow: "Meal calendar",
+                        title: "食べた記録カレンダー",
                         action: { showCalendar = true }
                     )
                 }
@@ -152,53 +152,6 @@ private struct MyPageContent: View {
             .padding(.bottom, 80)
         }
         .background(Color.bg)
-    }
-}
-
-private struct MyRecipesPlaceholderView: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Button { dismiss() } label: {
-                    RoundedRectangle(cornerRadius: CornerRadius.v2)
-                        .stroke(Color.hairlineStrong, lineWidth: 0.5)
-                        .frame(width: 34, height: 34)
-                        .overlay(
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 15, weight: .light))
-                                .foregroundStyle(Color.ink)
-                        )
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                EyebrowText(text: "My recipes")
-                Spacer()
-                Color.clear.frame(width: 34, height: 34)
-            }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 14)
-
-            HairlineView()
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("マイレシピ・調理履歴")
-                    .font(.custom("HiraMinProN-W6", size: 24))
-                    .foregroundStyle(Color.ink)
-                Text("作った料理からもう一度作る導線は、調理完了フローと合わせて次のフェーズでつなぎます。")
-                    .font(Typography.small)
-                    .foregroundStyle(Color.sub)
-                    .lineSpacing(3)
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 28)
-
-            Spacer()
-        }
-        .background(Color.bg)
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
     }
 }
 

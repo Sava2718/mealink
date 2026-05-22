@@ -41,6 +41,18 @@ struct CalendarView: View {
 
                 HairlineView()
 
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("食べた記録カレンダー")
+                        .font(.custom("HiraMinProN-W6", size: 24))
+                        .foregroundStyle(Color.ink)
+                    Text("ここは食べた日の記録です。作った日はマイレシピ・調理履歴で確認できます。")
+                        .font(Typography.small)
+                        .foregroundStyle(Color.sub)
+                        .lineSpacing(3)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 24)
+
                 // Month selector
                 HStack {
                     Button {

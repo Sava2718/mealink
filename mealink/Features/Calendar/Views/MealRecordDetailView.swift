@@ -45,10 +45,13 @@ struct MealRecordDetailView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     EyebrowText(text: "Daily log")
+                    Text("食べた記録")
+                        .font(.custom("HiraMinProN-W6", size: 22))
+                        .foregroundStyle(Color.ink)
                     if let dateObj = DateFormatterUtil.toDate(date) {
                         Text(DateFormatterUtil.jpMonthDayWeekday.string(from: dateObj))
-                            .font(.custom("HiraMinProN-W6", size: 26))
-                            .foregroundStyle(Color.ink)
+                            .font(Typography.small)
+                            .foregroundStyle(Color.sub)
                     }
                 }
                 .padding(.horizontal, 22)
