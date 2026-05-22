@@ -161,7 +161,8 @@ final class AuthService: ObservableObject {
 
         let response: DeleteResponse = try await client.functions.invoke("delete-user")
         if response.success == true {
-            try await signOut()
+            try? await client.auth.signOut()
+            clearLocalAuthState()
         } else {
             throw NSError(
                 domain: "DeleteAccount",
@@ -175,6 +176,10 @@ final class AuthService: ObservableObject {
     func signOut() async throws {
         guard let client else { throw AuthError.clientUnavailable }
         try await client.auth.signOut()
+        clearLocalAuthState()
+    }
+
+    private func clearLocalAuthState() {
         currentUser = nil
         isAuthenticated = false
         currentProvider = .unknown
