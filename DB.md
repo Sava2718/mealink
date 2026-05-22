@@ -62,6 +62,9 @@
 - `record_date` DATE ✓ (Date when meal was actually consumed)
 - `meal_slot` TEXT ('breakfast', 'lunch', 'dinner', 'snack')
 - `daily_plan_id` UUID (Foreign Key to daily_plans.id) - Optional link to original plan
+- `cooking_event_id` UUID (Foreign Key to cooking_events.id) - Optional link to cooked leftover source
+- `consumed_percent` NUMERIC (0-100, nullable)
+- `free_text` TEXT (nullable) - Eating out, convenience store meals, etc.
 - `notes` TEXT (nullable)
 - `created_at` TIMESTAMPTZ ✓
 - `updated_at` TIMESTAMPTZ ✓
@@ -376,7 +379,7 @@ Fetches meal records with recipe details for calendar display.
 CREATE OR REPLACE FUNCTION public.rpc_get_meal_calendar(
     p_start_date DATE,
     p_end_date DATE,
-    p_meal_slot TEXT DEFAULT 'dinner'
+    p_meal_slot TEXT DEFAULT NULL
 )
 RETURNS TABLE(
     record_id UUID,
@@ -387,14 +390,19 @@ RETURNS TABLE(
     first_recipe_name TEXT,
     first_recipe_photo_url TEXT,
     recipe_ids UUID[],
-    recipe_names TEXT[]
+    recipe_names TEXT[],
+    cooking_event_id UUID,
+    consumed_percent NUMERIC,
+    free_text TEXT,
+    display_title TEXT,
+    source_type TEXT
 )
 ```
 
 Parameters:
 - `p_start_date`: Start date for calendar range
 - `p_end_date`: End date for calendar range
-- `p_meal_slot`: Meal slot to filter by
+- `p_meal_slot`: Meal slot to filter by. `NULL` returns all meal slots for the date range.
 
 10. rpc_get_meal_record_detail
 Gets detailed meal record with all recipes for detail view.
@@ -402,13 +410,18 @@ Gets detailed meal record with all recipes for detail view.
 ```sql
 CREATE OR REPLACE FUNCTION public.rpc_get_meal_record_detail(
     p_record_date DATE,
-    p_meal_slot TEXT DEFAULT 'dinner'
+    p_meal_slot TEXT DEFAULT NULL
 )
 RETURNS TABLE(
     record_id UUID,
     record_date DATE,
     meal_slot TEXT,
     notes TEXT,
+    cooking_event_id UUID,
+    consumed_percent NUMERIC,
+    free_text TEXT,
+    display_title TEXT,
+    source_type TEXT,
     recipe_id UUID,
     recipe_name TEXT,
     recipe_photo_url TEXT,
@@ -420,4 +433,4 @@ RETURNS TABLE(
 
 Parameters:
 - `p_record_date`: Date to fetch record for
-- `p_meal_slot`: Meal slot to fetch
+- `p_meal_slot`: Meal slot to fetch. `NULL` returns all meal slots for the date.

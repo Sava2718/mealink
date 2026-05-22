@@ -220,10 +220,10 @@ struct RecordInputView: View {
     private var quickIngredients: [QuickIngredient] {
         [
             QuickIngredient(id: "1", name: "卵",       englishName: "Eggs",    emoji: "🥚", unit: "個"),
-            QuickIngredient(id: "2", name: "牛乳",     englishName: "Milk",    emoji: "🥛", unit: "ml"),
-            QuickIngredient(id: "3", name: "米",       englishName: "Rice",    emoji: "🍚", unit: "g"),
-            QuickIngredient(id: "4", name: "鶏肉",     englishName: "Chicken", emoji: "🍗", unit: "g"),
-            QuickIngredient(id: "5", name: "豚肉",     englishName: "Pork",    emoji: "🥩", unit: "g"),
+            QuickIngredient(id: "2", name: "牛乳",     englishName: "Milk",    emoji: "🥛", unit: "本"),
+            QuickIngredient(id: "3", name: "米",       englishName: "Rice",    emoji: "🍚", unit: "合"),
+            QuickIngredient(id: "4", name: "鶏肉",     englishName: "Chicken", emoji: "🍗", unit: "パック"),
+            QuickIngredient(id: "5", name: "豚肉",     englishName: "Pork",    emoji: "🥩", unit: "パック"),
             QuickIngredient(id: "6", name: "玉ねぎ",   englishName: "Onion",   emoji: "🧅", unit: "個"),
             QuickIngredient(id: "7", name: "にんじん",  englishName: "Carrot",  emoji: "🥕", unit: "本"),
             QuickIngredient(id: "8", name: "キャベツ",  englishName: "Cabbage", emoji: "🥬", unit: "個"),
@@ -535,7 +535,7 @@ struct ManualInputFormCard: View {
                     VStack(alignment: .leading, spacing: 6) {
                         EyebrowText(text: "単位")
                         Menu {
-                            ForEach(["個", "g", "ml", "本", "枚", "パック"], id: \.self) { u in
+                            ForEach(["個", "本", "袋", "パック", "合", "丁", "切", "枚", "g", "ml"], id: \.self) { u in
                                 Button(u) { unit = u }
                             }
                         } label: {

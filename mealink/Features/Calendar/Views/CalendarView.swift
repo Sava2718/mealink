@@ -115,7 +115,8 @@ struct CalendarView: View {
                         ForEach(viewModel.calendarDays) { day in
                             CalendarDayCell(
                                 day: day,
-                                mealItem: viewModel.getMealForDay(day)
+                                mealItem: viewModel.getMealForDay(day),
+                                mealCount: viewModel.mealCount(for: day)
                             )
                             .onTapGesture {
                                 if viewModel.getMealForDay(day) != nil {

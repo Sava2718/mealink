@@ -27,14 +27,14 @@ protocol MealRecordRepositoryProtocol {
     /// - Parameters:
     ///   - startDate: Start date in "YYYY-MM-DD" format
     ///   - endDate: End date in "YYYY-MM-DD" format
-    ///   - mealSlot: Meal slot to filter by
+    ///   - mealSlot: Meal slot to filter by. Pass "all" to fetch all slots.
     /// - Returns: Array of calendar meal items
     func fetchCalendarMeals(startDate: String, endDate: String, mealSlot: String) async throws -> [CalendarMealItem]
 
     /// Fetch detailed record for a specific date
     /// - Parameters:
     ///   - date: Date in "YYYY-MM-DD" format
-    ///   - mealSlot: Meal slot to fetch
+    ///   - mealSlot: Meal slot to fetch. Pass "all" to fetch all slots.
     /// - Returns: Array of meal record details (recipes)
     func fetchMealRecordDetail(date: String, mealSlot: String) async throws -> [MealRecordDetail]
 }

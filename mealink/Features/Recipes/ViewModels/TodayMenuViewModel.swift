@@ -53,7 +53,7 @@ class TodayMenuViewModel: ObservableObject {
 
     /// フィルタを適用
     func applyFilters() {
-        Logger.debug(module: "TodayMenuViewModel", "Applying filters - search: '\(searchText)', cuisine: '\(selectedCuisine)', canMake: \(showCanMakeOnly)")
+        Logger.debug(module: "TodayMenuViewModel", "Applying filters - search: '\(searchText)', category: '\(selectedCuisine)', canMake: \(showCanMakeOnly)")
     }
 
     /// フィルタリングされたレシピを取得
@@ -68,13 +68,13 @@ class TodayMenuViewModel: ObservableObject {
             }
         }
 
-        // Cuisine filter
+        // Category filter
         let categoryFiltered: [DBRecipeSummaryRow]
         if selectedCuisine == "すべて" {
             categoryFiltered = searchFiltered
         } else {
             categoryFiltered = searchFiltered.filter {
-                String.normalizedCuisine($0.cuisine) == selectedCuisine
+                String.categoryLabel($0.category) == selectedCuisine
             }
         }
 
@@ -88,7 +88,7 @@ class TodayMenuViewModel: ObservableObject {
 
     /// 利用可能な料理カテゴリを取得
     var availableCuisines: [String] {
-        let cuisines = Set(recipes.map { String.normalizedCuisine($0.cuisine) })
-        return ["すべて"] + cuisines.sorted()
+        let categories = Set(recipes.map { String.categoryLabel($0.category) })
+        return ["すべて"] + categories.sorted()
     }
 }

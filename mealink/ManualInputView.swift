@@ -113,7 +113,7 @@ struct ManualInputView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             EyebrowText(text: "単位")
                             Menu {
-                                ForEach(["個", "g", "ml", "本", "枚", "パック"], id: \.self) { u in
+                                ForEach(["個", "本", "袋", "パック", "合", "丁", "切", "枚", "g", "ml"], id: \.self) { u in
                                     Button(u) { viewModel.unit = u }
                                 }
                             } label: {

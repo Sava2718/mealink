@@ -189,6 +189,9 @@ struct MealRecord: Identifiable, Decodable, Hashable {
     let recordDate: String  // "YYYY-MM-DD" format
     let mealSlot: String
     let dailyPlanId: UUID?
+    let cookingEventId: UUID?
+    let consumedPercent: Double?
+    let freeText: String?
     let notes: String?
     let createdAt: String?
     let updatedAt: String?
@@ -199,6 +202,9 @@ struct MealRecord: Identifiable, Decodable, Hashable {
         case recordDate = "record_date"
         case mealSlot = "meal_slot"
         case dailyPlanId = "daily_plan_id"
+        case cookingEventId = "cooking_event_id"
+        case consumedPercent = "consumed_percent"
+        case freeText = "free_text"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
@@ -215,8 +221,21 @@ struct CalendarMealItem: Identifiable, Decodable, Hashable {
     let firstRecipePhotoUrl: String?
     let recipeIds: [UUID]
     let recipeNames: [String]
+    let cookingEventId: UUID?
+    let consumedPercent: Double?
+    let freeText: String?
+    let displayTitle: String?
+    let sourceType: String?
 
     var id: UUID { recordId }
+    var title: String {
+        displayTitle ?? firstRecipeName ?? freeText ?? "食事記録"
+    }
+
+    var consumedPercentLabel: String? {
+        guard let consumedPercent else { return nil }
+        return "\(QuantityFormatter.format(consumedPercent))%"
+    }
 
     enum CodingKeys: String, CodingKey {
         case recordId = "record_id"
@@ -228,6 +247,11 @@ struct CalendarMealItem: Identifiable, Decodable, Hashable {
         case firstRecipePhotoUrl = "first_recipe_photo_url"
         case recipeIds = "recipe_ids"
         case recipeNames = "recipe_names"
+        case cookingEventId = "cooking_event_id"
+        case consumedPercent = "consumed_percent"
+        case freeText = "free_text"
+        case displayTitle = "display_title"
+        case sourceType = "source_type"
     }
 }
 
@@ -237,20 +261,44 @@ struct MealRecordDetail: Identifiable, Decodable, Hashable {
     let recordDate: String
     let mealSlot: String
     let notes: String?
-    let recipeId: UUID
-    let recipeName: String
+    let cookingEventId: UUID?
+    let consumedPercent: Double?
+    let freeText: String?
+    let displayTitle: String?
+    let sourceType: String?
+    let recipeId: UUID?
+    let recipeName: String?
     let recipePhotoUrl: String?
     let cookTime: Int?
     let servings: Int?
     let sortOrder: Int
 
-    var id: String { "\(recordId)-\(recipeId)" }
+    var id: String {
+        if let recipeId {
+            return "\(recordId)-\(recipeId)"
+        }
+        return "\(recordId)-\(sortOrder)-\(displayName)"
+    }
+
+    var displayName: String {
+        displayTitle ?? recipeName ?? freeText ?? notes ?? "食事記録"
+    }
+
+    var consumedPercentLabel: String? {
+        guard let consumedPercent else { return nil }
+        return "\(QuantityFormatter.format(consumedPercent))%"
+    }
 
     enum CodingKeys: String, CodingKey {
         case recordId = "record_id"
         case recordDate = "record_date"
         case mealSlot = "meal_slot"
         case notes
+        case cookingEventId = "cooking_event_id"
+        case consumedPercent = "consumed_percent"
+        case freeText = "free_text"
+        case displayTitle = "display_title"
+        case sourceType = "source_type"
         case recipeId = "recipe_id"
         case recipeName = "recipe_name"
         case recipePhotoUrl = "recipe_photo_url"

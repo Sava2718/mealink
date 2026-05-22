@@ -305,12 +305,11 @@ final class OnboardingInventoryViewModel: ObservableObject {
             var requests: [InventoryInsertRequest] = []
             for (ingredient, count) in selectedIngredients {
                 let suggestion = try await resolveIngredient(ingredient, repository: inventoryRepository)
-                let unit = suggestion.unit.flatMap { $0.isEmpty ? nil : $0 } ?? ingredient.unit
                 requests.append(
                     InventoryInsertRequest(
                         ingredientId: suggestion.id,
                         quantity: Double(count),
-                        unit: unit,
+                        unit: ingredient.unit,
                         location: ingredient.location,
                         expiresAt: nil
                     )

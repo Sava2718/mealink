@@ -129,14 +129,14 @@ final class MealRecordRepository: MealRecordRepositoryProtocol {
             let user_id: UUID
             let record_date: String
             let meal_slot: String
-            let notes: String
+            let free_text: String
         }
 
         let payload = MealRecordPayload(
             user_id: uid,
             record_date: date,
             meal_slot: mealSlot,
-            notes: notes
+            free_text: notes
         )
 
         _ = try await client
@@ -249,12 +249,16 @@ final class MealRecordRepository: MealRecordRepositoryProtocol {
     func fetchCalendarMeals(startDate: String, endDate: String, mealSlot: String) async throws -> [CalendarMealItem] {
         print("📅 [MealRecord] Fetching calendar from \(startDate) to \(endDate)")
 
+        var params = [
+            "p_start_date": startDate,
+            "p_end_date": endDate
+        ]
+        if mealSlot != "all" {
+            params["p_meal_slot"] = mealSlot
+        }
+
         let response = try await client
-            .rpc("rpc_get_meal_calendar", params: [
-                "p_start_date": startDate,
-                "p_end_date": endDate,
-                "p_meal_slot": mealSlot
-            ])
+            .rpc("rpc_get_meal_calendar", params: params)
             .execute()
 
         // Debug: print raw response
@@ -289,11 +293,13 @@ final class MealRecordRepository: MealRecordRepositoryProtocol {
     func fetchMealRecordDetail(date: String, mealSlot: String) async throws -> [MealRecordDetail] {
         print("🔍 [MealRecord] Fetching detail for \(date)")
 
+        var params = ["p_record_date": date]
+        if mealSlot != "all" {
+            params["p_meal_slot"] = mealSlot
+        }
+
         let response = try await client
-            .rpc("rpc_get_meal_record_detail", params: [
-                "p_record_date": date,
-                "p_meal_slot": mealSlot
-            ])
+            .rpc("rpc_get_meal_record_detail", params: params)
             .execute()
 
         let details: [MealRecordDetail] = try JSONDecoderUtil.decode([MealRecordDetail].self, from: response.data)

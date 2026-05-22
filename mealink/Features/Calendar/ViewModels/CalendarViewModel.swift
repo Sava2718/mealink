@@ -76,7 +76,7 @@ final class CalendarViewModel: ObservableObject {
             mealItems = try await repo.fetchCalendarMeals(
                 startDate: startDate,
                 endDate: endDate,
-                mealSlot: "dinner"
+                mealSlot: "all"
             )
         } catch {
             errorMessage = "カレンダーの読み込みに失敗しました: \(error.localizedDescription)"
@@ -87,6 +87,10 @@ final class CalendarViewModel: ObservableObject {
 
     func getMealForDay(_ day: CalendarDay) -> CalendarMealItem? {
         return mealItems.first { $0.recordDate == day.dateString }
+    }
+
+    func mealCount(for day: CalendarDay) -> Int {
+        mealItems.filter { $0.recordDate == day.dateString }.count
     }
 
     func previousMonth() {

@@ -5,7 +5,6 @@ struct MyRecipesView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = MyRecipesViewModel()
     @State private var selectedMode: Mode = .recipes
-    @State private var selectedRecipeRoute: RecipeRoute?
 
     enum Mode: String, CaseIterable, Identifiable {
         case recipes = "マイレシピ"
@@ -48,17 +47,10 @@ struct MyRecipesView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .task { await viewModel.loadInitial() }
-        .navigationDestination(item: $selectedRecipeRoute) { route in
-            RecipeDetailView(recipeId: route.id)
-        }
         .sheet(item: $viewModel.selectedDateItem) { dateItem in
             CookingHistoryDateSheet(
                 dateString: dateItem.dateString,
-                events: viewModel.events(for: dateItem.dateString),
-                onOpenRecipe: { recipeId in
-                    viewModel.selectedDateItem = nil
-                    selectedRecipeRoute = RecipeRoute(id: recipeId)
-                }
+                events: viewModel.events(for: dateItem.dateString)
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -92,7 +84,7 @@ struct MyRecipesView: View {
             Text("マイレシピ・調理履歴")
                 .font(.custom("HiraMinProN-W6", size: 26))
                 .foregroundStyle(Color.ink)
-            Text("調理履歴は作った日、食事カレンダーは食べた日。ここでは作った料理を見返して、もう一度作れます。")
+            Text("調理履歴は作った日、食事カレンダーは食べた日。ここでは作った料理を一覧で見返します。")
                 .font(Typography.small)
                 .foregroundStyle(Color.sub)
                 .lineSpacing(3)
@@ -121,11 +113,7 @@ struct MyRecipesView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(viewModel.events.enumerated()), id: \.element.id) { index, event in
                         if index > 0 { HairlineView() }
-                        CookingEventRow(event: event) {
-                            if let recipeId = event.sourceRecipeId {
-                                selectedRecipeRoute = RecipeRoute(id: recipeId)
-                            }
-                        }
+                        CookingEventRow(event: event)
                     }
                 }
                 .padding(.horizontal, 22)
@@ -357,7 +345,6 @@ final class MyRecipesViewModel: ObservableObject {
 
 private struct CookingEventRow: View {
     let event: CookingEventItem
-    let onOpenRecipe: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -378,6 +365,9 @@ private struct CookingEventRow: View {
                 Text(event.cookedDateLabel)
                     .font(Typography.caption)
                     .foregroundStyle(Color.sub)
+                Text("\(QuantityFormatter.format(event.servingsMade))人前")
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.sub)
                 Text(event.ingredientSummary)
                     .font(Typography.caption)
                     .foregroundStyle(Color.muted)
@@ -386,18 +376,17 @@ private struct CookingEventRow: View {
 
             Spacer()
 
-            Button(action: onOpenRecipe) {
-                Image(systemName: event.sourceRecipeId == nil ? "lock" : "arrow.clockwise")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(event.sourceRecipeId == nil ? Color.muted : Color.ink)
-                    .frame(width: 34, height: 34)
+            if event.wasEdited {
+                Text("アレンジ")
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.ink)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
                     .overlay(
                         RoundedRectangle(cornerRadius: CornerRadius.v2)
                             .stroke(Color.hairlineStrong, lineWidth: 0.5)
                     )
             }
-            .buttonStyle(.plain)
-            .disabled(event.sourceRecipeId == nil)
         }
         .padding(.vertical, 14)
     }
@@ -455,7 +444,6 @@ private struct CookingHistoryDayCell: View {
 private struct CookingHistoryDateSheet: View {
     let dateString: String
     let events: [CookingEventItem]
-    let onOpenRecipe: (UUID) -> Void
 
     var body: some View {
         ScrollView {
@@ -477,12 +465,8 @@ private struct CookingHistoryDateSheet: View {
                 VStack(spacing: 0) {
                     ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
                         if index > 0 { HairlineView() }
-                        CookingEventRow(event: event) {
-                            if let recipeId = event.sourceRecipeId {
-                                onOpenRecipe(recipeId)
-                            }
-                        }
-                        .padding(.horizontal, 22)
+                        CookingEventRow(event: event)
+                            .padding(.horizontal, 22)
                     }
                 }
             }
@@ -490,10 +474,6 @@ private struct CookingHistoryDateSheet: View {
         }
         .background(Color.bg)
     }
-}
-
-private struct RecipeRoute: Identifiable, Hashable {
-    let id: UUID
 }
 
 private extension Array where Element == CookingEventItem {

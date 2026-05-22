@@ -10,6 +10,7 @@ import SwiftUI
 struct CalendarDayCell: View {
     let day: CalendarDay
     let mealItem: CalendarMealItem?
+    let mealCount: Int
 
     var body: some View {
         VStack(spacing: 4) {
@@ -36,9 +37,15 @@ struct CalendarDayCell: View {
                 }
                 .frame(width: 32, height: 32)
                 .clipShape(Circle())
+                .overlay(alignment: .bottomTrailing) {
+                    countBadge
+                }
             } else if mealItem != nil {
                 // Show icon if no photo
                 placeholderIcon
+                    .overlay(alignment: .bottomTrailing) {
+                        countBadge
+                    }
             } else {
                 // Empty day
                 Color.clear
@@ -64,6 +71,20 @@ struct CalendarDayCell: View {
                     .font(.system(size: 14))
                     .foregroundStyle(Color.accent)
             )
+    }
+
+    private var countBadge: some View {
+        Group {
+            if mealCount > 1 {
+                Text("\(mealCount)")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Color.bg)
+                    .frame(width: 15, height: 15)
+                    .background(Color.ink)
+                    .clipShape(Circle())
+                    .offset(x: 3, y: 3)
+            }
+        }
     }
 
     private var textColor: Color {

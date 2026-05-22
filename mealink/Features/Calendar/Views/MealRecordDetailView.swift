@@ -70,7 +70,7 @@ struct MealRecordDetailView: View {
                         .padding(.horizontal, 22)
                 } else {
                     VStack(spacing: 12) {
-                        ForEach(viewModel.recipes, id: \.recipeId) { recipe in
+                        ForEach(viewModel.recipes) { recipe in
                             RecipeDetailCard(recipe: recipe)
                         }
                     }
@@ -107,7 +107,7 @@ final class MealRecordDetailViewModel: ObservableObject {
             guard let repo = repository else {
                 throw NSError(domain: "MealRecord", code: -1, userInfo: [NSLocalizedDescriptionKey: "Repository not available"])
             }
-            recipes = try await repo.fetchMealRecordDetail(date: date, mealSlot: "dinner")
+            recipes = try await repo.fetchMealRecordDetail(date: date, mealSlot: "all")
         } catch {
             errorMessage = "記録の読み込みに失敗しました: \(error.localizedDescription)"
         }
@@ -147,14 +147,23 @@ private struct RecipeDetailCard: View {
 
             // Info
             VStack(alignment: .leading, spacing: 6) {
-                EyebrowText(text: "Dinner")
+                EyebrowText(text: slotLabel)
 
-                Text(recipe.recipeName)
+                Text(recipe.displayName)
                     .font(.custom("HiraMinProN-W6", size: 16))
                     .foregroundStyle(Color.ink)
                     .lineLimit(2)
 
                 HStack(spacing: 10) {
+                    if let consumedPercent = recipe.consumedPercentLabel {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chart.pie")
+                            Text(consumedPercent)
+                        }
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(Color.sub)
+                    }
+
                     if let cookTime = recipe.cookTime {
                         HStack(spacing: 4) {
                             Image(systemName: "clock")
@@ -185,6 +194,15 @@ private struct RecipeDetailCard: View {
                 .stroke(Color.hairlineStrong, lineWidth: 0.5)
         )
         .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+    }
+
+    private var slotLabel: String {
+        switch recipe.mealSlot {
+        case "breakfast": return "Breakfast"
+        case "lunch": return "Lunch"
+        case "snack": return "Snack"
+        default: return "Dinner"
+        }
     }
 
     private var placeholderGradient: some View {
