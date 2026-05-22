@@ -8,6 +8,7 @@ struct InventoryView: View {
 
     @State private var aggregatedItems: [AggregatedInventoryItem] = []
     @State private var activeLocation: LocationFilter = .all
+    @State private var activeCategory = "すべて"
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var selectedIngredient: AggregatedInventoryItem?
@@ -52,6 +53,9 @@ struct InventoryView: View {
                         let isActive = activeLocation == location
                         Button {
                             activeLocation = location
+                            if !availableCategories.contains(activeCategory) {
+                                activeCategory = "すべて"
+                            }
                         } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 5) {
                                 Text(location.label)
@@ -76,6 +80,38 @@ struct InventoryView: View {
                 .padding(.leading, 22)
                 .overlay(alignment: .bottom) { HairlineView() }
 
+                // ── Category tabs ──────────────────────────────────
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(availableCategories, id: \.self) { category in
+                            let isActive = activeCategory == category
+                            Button {
+                                activeCategory = category
+                            } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                    Text(category)
+                                        .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                                        .foregroundStyle(isActive ? Color.ink : Color.muted)
+                                    Text("\(itemCount(forCategory: category))")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(isActive ? Color.sub : Color.muted)
+                                }
+                                .padding(.vertical, 12)
+                                .padding(.trailing, 22)
+                                .overlay(alignment: .bottom) {
+                                    Rectangle()
+                                        .fill(isActive ? Color.ink : Color.clear)
+                                        .frame(height: 1.5)
+                                        .offset(y: 0.5)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.leading, 22)
+                }
+                .overlay(alignment: .bottom) { HairlineView() }
+
                 // ── Content ───────────────────────────────────────
                 if isLoading {
                     ProgressView()
@@ -89,7 +125,7 @@ struct InventoryView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, 60)
                         .padding(.horizontal, 22)
-                } else if filteredItems.isEmpty {
+                } else if visibleItems.isEmpty {
                     Text("在庫がありません")
                         .font(Typography.bodySerif)
                         .foregroundStyle(Color.muted)
@@ -97,17 +133,17 @@ struct InventoryView: View {
                         .padding(.vertical, 60)
                 } else {
                     VStack(spacing: 0) {
-                        ForEach(Array(filteredItems.enumerated()), id: \.element.id) { index, item in
+                        ForEach(Array(visibleItems.enumerated()), id: \.element.id) { index, item in
                             Button {
                                 selectedIngredient = item
                             } label: {
-                                InventoryRowView(item: item, index: index)
+                                InventoryRowView(item: item)
                                     .padding(.horizontal, 22)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
 
-                            if index < filteredItems.count - 1 {
+                            if index < visibleItems.count - 1 {
                                 HairlineView()
                                     .padding(.leading, 22)
                             }
@@ -136,7 +172,30 @@ struct InventoryView: View {
 
     // MARK: - Computed
 
+    private var availableCategories: [String] {
+        let categories = Set(locationFilteredItems.map(\.category))
+        return ["すべて"] + categories.sorted {
+            let leftRank = categoryRank($0)
+            let rightRank = categoryRank($1)
+            if leftRank != rightRank { return leftRank < rightRank }
+            return $0.localizedStandardCompare($1) == .orderedAscending
+        }
+    }
+
+    private var visibleItems: [AggregatedInventoryItem] {
+        filteredItems.sorted {
+            if $0.alert != $1.alert { return $0.alert && !$1.alert }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
     private var filteredItems: [AggregatedInventoryItem] {
+        let items = locationFilteredItems
+        guard activeCategory != "すべて" else { return items }
+        return items.filter { $0.category == activeCategory }
+    }
+
+    private var locationFilteredItems: [AggregatedInventoryItem] {
         guard activeLocation != .all else { return aggregatedItems }
         return aggregatedItems.filter { item in
             item.records.contains { record in
@@ -174,6 +233,23 @@ struct InventoryView: View {
         }.count
     }
 
+    private func itemCount(forCategory category: String) -> Int {
+        let items = locationFilteredItems
+        guard category != "すべて" else { return items.count }
+        return items.filter { $0.category == category }.count
+    }
+
+    private func categoryRank(_ category: String) -> Int {
+        if category.contains("野菜") { return 0 }
+        if category.contains("肉") || category.contains("魚") { return 1 }
+        if category.contains("卵") || category.contains("乳") { return 2 }
+        if category.contains("米") || category.contains("穀") || category.contains("麺") { return 3 }
+        if category.contains("豆") { return 4 }
+        if category.contains("果") { return 5 }
+        if category.contains("調味") { return 6 }
+        return 99
+    }
+
     // MARK: - Data
 
     @MainActor
@@ -185,6 +261,9 @@ struct InventoryView: View {
             let items = try await dataProvider.fetchAggregatedInventory()
             guard !Task.isCancelled else { return }
             aggregatedItems = items
+            if !availableCategories.contains(activeCategory) {
+                activeCategory = "すべて"
+            }
         } catch {
             if isCancellation(error) { return }
             errorMessage = "在庫の取得に失敗しました。\n\(error.localizedDescription)"
@@ -214,7 +293,6 @@ enum LocationFilter: String, CaseIterable {
 
 private struct InventoryRowView: View {
     let item: AggregatedInventoryItem
-    let index: Int
 
     private var isExpiring: Bool {
         item.alert || item.earliestExpiry.map(ExpiryDateFormatter.isExpiringSoon) == true
@@ -222,13 +300,6 @@ private struct InventoryRowView: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            // Index number
-            Text(String(format: "%02d", index + 1))
-                .font(.custom("HiraMinProN-W6", size: 22))
-                .foregroundStyle(Color.muted)
-                .frame(width: 28, alignment: .leading)
-                .kerning(-0.4)
-
             // Name + meta
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
