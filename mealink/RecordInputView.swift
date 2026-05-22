@@ -45,17 +45,9 @@ struct RecordInputView: View {
                     .padding(.bottom, 4)
 
                     MethodRow(
-                        icon: "checkmark.circle",
-                        title: "今日作った料理を食べた",
-                        description: "今日の献立をカレンダーに記録",
-                        soon: false,
-                        action: { Task { await recordTodaysDinner() } }
-                    )
-                    HairlineView()
-                    MethodRow(
                         icon: "takeoutbag.and.cup.and.straw",
-                        title: "作り置きから食べた",
-                        description: "冷蔵庫に残っているご飯を減らす",
+                        title: "作った料理・作り置きから食べた",
+                        description: "調理直後の料理もここから残量を減らす",
                         soon: false,
                         action: { goToLeftovers = true }
                     )
@@ -279,22 +271,6 @@ struct RecordInputView: View {
         }
     }
 
-    private func recordTodaysDinner() async {
-        guard let repo = mealRecordRepo else {
-            errorMessage = "食事記録機能が利用できません"
-            return
-        }
-        isRecordingMeal = true
-        defer { isRecordingMeal = false }
-        do {
-            _ = try await repo.recordMeal(date: DateFormatterUtil.todayString(), mealSlot: "dinner")
-            successMessage = "今日の献立を記録しました"
-            showSuccessToast = true
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     private func recordFreeTextMeal() async {
         guard let repo = mealRecordRepo else {
             errorMessage = "食事記録機能が利用できません"
@@ -305,12 +281,26 @@ struct RecordInputView: View {
         isRecordingMeal = true
         defer { isRecordingMeal = false }
         do {
-            _ = try await repo.recordFreeText(date: DateFormatterUtil.todayString(), mealSlot: "dinner", notes: text)
+            _ = try await repo.recordFreeText(date: DateFormatterUtil.todayString(), mealSlot: currentMealSlot, notes: text)
             freeMealText = ""
             successMessage = "食事を記録しました"
             showSuccessToast = true
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private var currentMealSlot: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<11:
+            return "breakfast"
+        case 11..<16:
+            return "lunch"
+        case 16..<22:
+            return "dinner"
+        default:
+            return "snack"
         }
     }
 }

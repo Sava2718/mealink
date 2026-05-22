@@ -68,7 +68,7 @@
 - `notes` TEXT (nullable)
 - `created_at` TIMESTAMPTZ ✓
 - `updated_at` TIMESTAMPTZ ✓
-- **UNIQUE CONSTRAINT**: (user_id, record_date, meal_slot)
+- 同じ日・同じ `meal_slot` に複数件追加できる。食事記録は更新ではなく追記する。
 
 ### meal_record_recipes (Junction Table)
 - `id` UUID (Primary Key)
