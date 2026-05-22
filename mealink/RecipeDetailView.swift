@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RecipeDetailView: View, Hashable {
     let recipeId: UUID
+    let savedRecipe: SavedMyRecipeItem?
 
     @StateObject private var viewModel = RecipeDetailViewModel()
     @Environment(\.dismiss) private var dismiss
@@ -11,6 +12,11 @@ struct RecipeDetailView: View, Hashable {
     @State private var shoppingListMessage: String?
     @State private var isAddingMissingToShoppingList = false
     private let shoppingListRepository = SupabaseShoppingListRepository()
+
+    init(recipeId: UUID, savedRecipe: SavedMyRecipeItem? = nil) {
+        self.recipeId = recipeId
+        self.savedRecipe = savedRecipe
+    }
 
     var body: some View {
         ZStack {
@@ -42,9 +48,11 @@ struct RecipeDetailView: View, Hashable {
                             onFavoriteToggle: { Task { await viewModel.toggleFavorite() } }
                         )
                         TitleSection(recipe: recipe)
-                        IngredientsSection(recipe: recipe) {
-                            addMissingIngredientsToShoppingList(recipe)
-                        }
+                        IngredientsSection(
+                            recipe: recipe,
+                            onEditIngredients: { viewModel.openIngredientEditor() },
+                            onAddMissingToShoppingList: { addMissingIngredientsToShoppingList(recipe) }
+                        )
                         CTASection(viewModel: viewModel)
                         RecipeStepsView(
                             recipeId: recipe.id,
@@ -60,11 +68,11 @@ struct RecipeDetailView: View, Hashable {
             }
 
             // Toast
-            if viewModel.showSuccessToast || viewModel.showMealRecordedToast || shoppingListMessage != nil {
+            if viewModel.showSuccessToast || viewModel.showMealRecordedToast || viewModel.myRecipeSavedToast || shoppingListMessage != nil {
                 VStack {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill").font(.system(size: 14))
-                        Text(shoppingListMessage ?? (viewModel.showMealRecordedToast ? "作り置きに追加しました" : "今日の献立に追加しました"))
+                        Text(toastMessage)
                             .font(.system(size: 13, weight: .semibold))
                             .tracking(0.5)
                     }
@@ -79,6 +87,7 @@ struct RecipeDetailView: View, Hashable {
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showSuccessToast)
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.showMealRecordedToast)
+                .animation(.spring(response: 0.4, dampingFraction: 0.75), value: viewModel.myRecipeSavedToast)
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: shoppingListMessage)
             }
 
@@ -104,11 +113,30 @@ struct RecipeDetailView: View, Hashable {
                 CookedResultSheet(result: result)
             }
         }
-        .task { await viewModel.loadRecipeDetail(recipeId: recipeId) }
+        .sheet(isPresented: $viewModel.showIngredientEditor) {
+            IngredientEditorSheet(viewModel: viewModel)
+        }
+        .task { await viewModel.loadRecipeDetail(recipeId: recipeId, savedRecipe: savedRecipe) }
     }
 
-    static func == (lhs: RecipeDetailView, rhs: RecipeDetailView) -> Bool { lhs.recipeId == rhs.recipeId }
-    func hash(into hasher: inout Hasher) { hasher.combine(recipeId) }
+    static func == (lhs: RecipeDetailView, rhs: RecipeDetailView) -> Bool {
+        lhs.recipeId == rhs.recipeId && lhs.savedRecipe?.id == rhs.savedRecipe?.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(recipeId)
+        hasher.combine(savedRecipe?.id)
+    }
+
+    private var toastMessage: String {
+        if let shoppingListMessage {
+            return shoppingListMessage
+        }
+        if viewModel.myRecipeSavedToast {
+            return "マイレシピに保存しました"
+        }
+        return viewModel.showMealRecordedToast ? "作り置きに追加しました" : "今日の献立に追加しました"
+    }
 
     private func addMissingIngredientsToShoppingList(_ recipe: RecipeDetail) {
         Task {
@@ -395,6 +423,7 @@ private struct RecipeMetric: View {
 
 private struct IngredientsSection: View {
     let recipe: RecipeDetail
+    let onEditIngredients: () -> Void
     let onAddMissingToShoppingList: () -> Void
 
     private var missingIngredients: [RecipeIngredientDetail] {
@@ -406,10 +435,27 @@ private struct IngredientsSection: View {
 
             // Section head
             VStack(alignment: .leading, spacing: 4) {
-                EyebrowText(text: "Ingredients")
-                Text("材料 (\(recipe.servings.map { "\($0)人分" } ?? ""))")
-                    .font(.custom("HiraMinProN-W6", size: 15))
-                    .foregroundStyle(Color.ink)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        EyebrowText(text: "Ingredients")
+                        Text("材料 (\(recipe.servings.map { "\($0)人分" } ?? ""))")
+                            .font(.custom("HiraMinProN-W6", size: 15))
+                            .foregroundStyle(Color.ink)
+                    }
+                    Spacer()
+                    Button(action: onEditIngredients) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 15, weight: .light))
+                            .foregroundStyle(Color.ink)
+                            .frame(width: 34, height: 34)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                    .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("材料を編集")
+                }
             }
             .padding(.top, 28)
             .padding(.bottom, 0)
@@ -505,6 +551,163 @@ private struct IngredientsSection: View {
         case .seasoning: return Color.muted
         case .unknown:   return Color.muted
         }
+    }
+}
+
+private struct IngredientEditorSheet: View {
+    @ObservedObject var viewModel: RecipeDetailViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        EyebrowText(text: "Edit ingredients")
+                        Text("使う食材を変える")
+                            .font(.custom("HiraMinProN-W6", size: 22))
+                            .foregroundStyle(Color.ink)
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 28)
+                    .padding(.bottom, 18)
+
+                    VStack(spacing: 0) {
+                        ForEach($viewModel.editableIngredients) { $ingredient in
+                            EditableIngredientRow(
+                                ingredient: $ingredient,
+                                onDelete: {
+                                    viewModel.removeEditableIngredient(id: ingredient.id)
+                                }
+                            )
+                            .padding(.horizontal, 22)
+                            HairlineView()
+                        }
+                    }
+
+                    Button {
+                        viewModel.addEditableIngredient()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("食材を追加")
+                                .font(.system(size: 13, weight: .regular))
+                        }
+                        .foregroundStyle(Color.ink)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 18)
+
+                    Button {
+                        Task { await viewModel.saveEditedRecipeToMyRecipes() }
+                    } label: {
+                        if viewModel.isSavingMyRecipe {
+                            ProgressView().tint(Color.bg)
+                        } else {
+                            Text("マイレシピに保存")
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(viewModel.isSavingMyRecipe)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 22)
+                    .padding(.bottom, 40)
+                }
+            }
+            .background(Color.bg)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("閉じる") {
+                        dismiss()
+                    }
+                    .foregroundStyle(Color.ink)
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+private struct EditableIngredientRow: View {
+    @Binding var ingredient: EditableRecipeIngredient
+    let onDelete: () -> Void
+
+    private let unitOptions = ["個", "本", "袋", "パック", "合", "丁", "切", "枚", "g", "ml", "適量"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    EyebrowText(text: "食材")
+                    TextField("食材名", text: $ingredient.name)
+                        .font(.custom("HiraMinProN-W3", size: 16))
+                        .foregroundStyle(Color.ink)
+                        .padding(.bottom, 8)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                        }
+                }
+
+                Button(action: onDelete) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 14, weight: .light))
+                        .foregroundStyle(Color.clay)
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(alignment: .bottom, spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    EyebrowText(text: "量")
+                    TextField("1", text: $ingredient.amountText)
+                        .keyboardType(.decimalPad)
+                        .font(.custom("HiraMinProN-W3", size: 16))
+                        .foregroundStyle(Color.ink)
+                        .padding(.bottom, 8)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                        }
+                }
+                .frame(width: 90)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    EyebrowText(text: "単位")
+                    Menu {
+                        ForEach(unitOptions, id: \.self) { unit in
+                            Button(unit) {
+                                ingredient.unit = unit
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text(ingredient.unit.isEmpty ? "個" : ingredient.unit)
+                                .font(.custom("HiraMinProN-W3", size: 16))
+                                .foregroundStyle(Color.ink)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .light))
+                                .foregroundStyle(Color.muted)
+                        }
+                        .padding(.bottom, 8)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                        }
+                    }
+                }
+
+                Spacer()
+            }
+        }
+        .padding(.vertical, 16)
     }
 }
 

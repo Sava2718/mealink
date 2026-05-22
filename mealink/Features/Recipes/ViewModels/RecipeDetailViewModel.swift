@@ -26,6 +26,10 @@ final class RecipeDetailViewModel: ObservableObject {
     @Published var cookedResult: InventoryDeductionResult?
     @Published var isFavoriteUpdating = false
     @Published var isCompletingCooking = false
+    @Published var showIngredientEditor = false
+    @Published var editableIngredients: [EditableRecipeIngredient] = []
+    @Published var isSavingMyRecipe = false
+    @Published var myRecipeSavedToast = false
 
     // MARK: - Dependencies
 
@@ -36,6 +40,7 @@ final class RecipeDetailViewModel: ObservableObject {
     private var favoriteRepo: FavoriteRepository?
     private var inventoryDeductionService: InventoryDeductionService?
     private var leftoverRepo: SupabaseLeftoverStockRepository?
+    private var myRecipeRepo: MyRecipeRepository?
     #endif
 
     // MARK: - Initialization
@@ -49,6 +54,7 @@ final class RecipeDetailViewModel: ObservableObject {
             self.favoriteRepo = FavoriteRepository()
             self.inventoryDeductionService = InventoryDeductionService()
             self.leftoverRepo = SupabaseLeftoverStockRepository()
+            self.myRecipeRepo = MyRecipeRepository()
         }
         #endif
     }
@@ -86,7 +92,7 @@ final class RecipeDetailViewModel: ObservableObject {
     }
 
     /// Load recipe detail with ingredients and stock status
-    func loadRecipeDetail(recipeId: UUID) async {
+    func loadRecipeDetail(recipeId: UUID, savedRecipe: SavedMyRecipeItem? = nil) async {
         print("🔍 [RecipeDetailViewModel] Loading recipe detail: \(recipeId)")
         isLoading = true
         errorMessage = nil
@@ -101,27 +107,40 @@ final class RecipeDetailViewModel: ObservableObject {
             // Fetch ingredient requirements
             let requirementsRows = try await dataProvider.fetchRecipeRequirements(recipeId: recipeId)
 
-            // Map to RecipeDetail model
-            let ingredients = requirementsRows.map { row in
-                RecipeIngredientDetail(
-                    ingredientId: row.ingredientId,
-                    name: row.ingredientName,
-                    requiredAmount: row.requiredAmount != nil ? Double(row.requiredAmount!) : nil,
-                    requiredUnit: row.requiredUnit,
-                    inStockAmount: row.inStockAmount,
-                    shortageAmount: row.shortageAmount
-                )
+            let ingredients: [RecipeIngredientDetail]
+            if let savedRecipe {
+                ingredients = savedRecipe.ingredients.map { ingredient in
+                    RecipeIngredientDetail(
+                        ingredientId: ingredient.ingredientId,
+                        name: ingredient.name,
+                        requiredAmount: ingredient.amount,
+                        requiredUnit: ingredient.unit ?? "",
+                        inStockAmount: nil,
+                        shortageAmount: nil
+                    )
+                }
+            } else {
+                ingredients = requirementsRows.map { row in
+                    RecipeIngredientDetail(
+                        ingredientId: row.ingredientId,
+                        name: row.ingredientName,
+                        requiredAmount: row.requiredAmount != nil ? Double(row.requiredAmount!) : nil,
+                        requiredUnit: row.requiredUnit,
+                        inStockAmount: row.inStockAmount,
+                        shortageAmount: row.shortageAmount
+                    )
+                }
             }
 
             recipe = RecipeDetail(
                 id: summaryRow.recipe_id,
-                name: summaryRow.recipe_name,
+                name: savedRecipe?.title ?? summaryRow.recipe_name,
                 cuisine: summaryRow.cuisine,
                 cookTime: summaryRow.cook_time,
-                servings: summaryRow.servings,
+                servings: savedRecipe.map { Int($0.servings) } ?? summaryRow.servings,
                 photoUrl: summaryRow.photo_url,
-                canCook: summaryRow.can_cook,
-                shortageCount: summaryRow.shortage_items_count,
+                canCook: savedRecipe == nil ? summaryRow.can_cook : true,
+                shortageCount: savedRecipe == nil ? summaryRow.shortage_items_count : 0,
                 ingredients: ingredients
             )
 
@@ -165,6 +184,67 @@ final class RecipeDetailViewModel: ObservableObject {
     /// Show coming soon alert
     func showComingSoonAlert() {
         showFeatureComingSoon = true
+    }
+
+    func openIngredientEditor() {
+        guard let recipe else { return }
+        editableIngredients = recipe.ingredients.map {
+            EditableRecipeIngredient(
+                ingredientId: $0.ingredientId,
+                name: $0.name,
+                amountText: $0.requiredAmount.map { QuantityFormatter.format($0) } ?? "",
+                unit: $0.requiredUnit
+            )
+        }
+        showIngredientEditor = true
+    }
+
+    func addEditableIngredient() {
+        editableIngredients.append(
+            EditableRecipeIngredient(
+                ingredientId: nil,
+                name: "",
+                amountText: "1",
+                unit: "個"
+            )
+        )
+    }
+
+    func removeEditableIngredient(id: UUID) {
+        editableIngredients.removeAll { $0.id == id }
+    }
+
+    func saveEditedRecipeToMyRecipes() async {
+        guard let recipe else { return }
+        guard !isSavingMyRecipe else { return }
+        let cleaned = editableIngredients.filter {
+            !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard !cleaned.isEmpty else {
+            errorMessage = "材料を1つ以上入力してください"
+            return
+        }
+
+        #if canImport(Supabase)
+        guard let myRecipeRepo else {
+            errorMessage = "マイレシピ機能が利用できません"
+            return
+        }
+        isSavingMyRecipe = true
+        defer { isSavingMyRecipe = false }
+        do {
+            _ = try await myRecipeRepo.saveEditedRecipe(recipe: recipe, ingredients: cleaned)
+            showIngredientEditor = false
+            myRecipeSavedToast = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                self?.myRecipeSavedToast = false
+            }
+        } catch {
+            errorMessage = "マイレシピへの保存に失敗しました: \(error.localizedDescription)"
+        }
+        #else
+        errorMessage = "マイレシピ機能が利用できません"
+        #endif
     }
 
     /// Deduct ingredients from inventory after cooking

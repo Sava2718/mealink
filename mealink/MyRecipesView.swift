@@ -5,6 +5,7 @@ struct MyRecipesView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = MyRecipesViewModel()
     @State private var selectedMode: Mode = .recipes
+    @State private var selectedRecipe: SavedMyRecipeItem?
 
     enum Mode: String, CaseIterable, Identifiable {
         case recipes = "マイレシピ"
@@ -47,6 +48,13 @@ struct MyRecipesView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .task { await viewModel.loadInitial() }
+        .navigationDestination(item: $selectedRecipe) { recipe in
+            if let sourceRecipeId = recipe.sourceRecipeId {
+                RecipeDetailView(recipeId: sourceRecipeId, savedRecipe: recipe)
+            } else {
+                MyRecipeSourceMissingView()
+            }
+        }
         .sheet(item: $viewModel.selectedDateItem) { dateItem in
             CookingHistoryDateSheet(
                 dateString: dateItem.dateString,
@@ -107,13 +115,19 @@ struct MyRecipesView: View {
 
     private var recipeList: some View {
         Group {
-            if viewModel.events.isEmpty {
-                emptyState(title: "まだ調理履歴がありません", icon: "book.closed")
+            if viewModel.savedRecipes.isEmpty {
+                emptyState(title: "まだマイレシピがありません", icon: "book.closed")
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(viewModel.events.enumerated()), id: \.element.id) { index, event in
+                    ForEach(Array(viewModel.savedRecipes.enumerated()), id: \.element.id) { index, recipe in
                         if index > 0 { HairlineView() }
-                        CookingEventRow(event: event)
+                        Button {
+                            selectedRecipe = recipe
+                        } label: {
+                            SavedMyRecipeRow(recipe: recipe)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 22)
@@ -205,8 +219,36 @@ struct MyRecipesView: View {
     }
 }
 
+private struct MyRecipeSourceMissingView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 16) {
+            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                .frame(width: 52, height: 52)
+                .overlay(
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 21, weight: .light))
+                        .foregroundStyle(Color.ink)
+                )
+            Text("元のレシピが見つかりません")
+                .font(Typography.bodySerif)
+                .foregroundStyle(Color.sub)
+            Button("戻る") { dismiss() }
+                .buttonStyle(GhostButtonStyle())
+                .padding(.horizontal, 40)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.bg)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
 @MainActor
 final class MyRecipesViewModel: ObservableObject {
+    @Published var savedRecipes: [SavedMyRecipeItem] = []
     @Published var events: [CookingEventItem] = []
     @Published var calendarDays: [CalendarDay] = []
     @Published var currentMonth = Date()
@@ -215,6 +257,7 @@ final class MyRecipesViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     private let repository = SupabaseCookingEventRepository()
+    private let myRecipeRepository = MyRecipeRepository()
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Tokyo") ?? .current
@@ -243,6 +286,7 @@ final class MyRecipesViewModel: ObservableObject {
                 throw NSError(domain: "CookingEvent", code: -1, userInfo: [NSLocalizedDescriptionKey: "調理履歴機能が利用できません"])
             }
             events = try await repository.fetchRecentEvents(limit: 80)
+            savedRecipes = try await myRecipeRepository?.fetchSavedRecipes(limit: 80) ?? []
         } catch {
             errorMessage = "調理履歴の読み込みに失敗しました: \(error.localizedDescription)"
         }
@@ -340,6 +384,40 @@ final class MyRecipesViewModel: ObservableObject {
             return ("", "")
         }
         return (DateFormatterUtil.toString(firstDay), DateFormatterUtil.toString(lastDay))
+    }
+}
+
+private struct SavedMyRecipeRow: View {
+    let recipe: SavedMyRecipeItem
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                .frame(width: 48, height: 48)
+                .overlay(
+                    Image(systemName: "book.closed")
+                        .font(.system(size: 19, weight: .light))
+                        .foregroundStyle(Color.ink)
+                )
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(recipe.title)
+                    .font(Typography.bodySerif)
+                    .foregroundStyle(Color.ink)
+                    .lineLimit(2)
+                Text("\(QuantityFormatter.format(recipe.servings))人前")
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.sub)
+                Text(recipe.ingredientSummary)
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.muted)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+        }
+        .padding(.vertical, 14)
     }
 }
 
