@@ -157,9 +157,11 @@ private struct EmailAuthView: View {
 
     @EnvironmentObject private var authService: AuthService
     @State private var mode: EmailAuthMode = .signIn
-    @State private var email = ""
-    @State private var password = ""
-    @State private var confirmation = ""
+    @State private var signInEmail = ""
+    @State private var signInPassword = ""
+    @State private var signUpEmail = ""
+    @State private var signUpPassword = ""
+    @State private var signUpConfirmation = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var infoMessage: String?
@@ -182,7 +184,7 @@ private struct EmailAuthView: View {
                     AuthTextField(
                         title: "Email address",
                         placeholder: "you@example.com",
-                        text: $email,
+                        text: emailBinding,
                         isSecure: false
                     )
                     .focused($focusedField, equals: .email)
@@ -190,7 +192,7 @@ private struct EmailAuthView: View {
                     AuthTextField(
                         title: "Password",
                         placeholder: "8文字以上",
-                        text: $password,
+                        text: passwordBinding,
                         isSecure: true
                     )
                     .focused($focusedField, equals: .password)
@@ -199,7 +201,7 @@ private struct EmailAuthView: View {
                         AuthTextField(
                             title: "Confirm password",
                             placeholder: "もう一度入力",
-                            text: $confirmation,
+                            text: $signUpConfirmation,
                             isSecure: true
                         )
                         .focused($focusedField, equals: .confirmation)
@@ -256,6 +258,9 @@ private struct EmailAuthView: View {
             .padding(.horizontal, 32)
             .padding(.vertical, 24)
         }
+        .onDisappear {
+            clearAllCredentials()
+        }
     }
 
     private var header: some View {
@@ -285,6 +290,8 @@ private struct EmailAuthView: View {
         HStack(spacing: 0) {
             ForEach(EmailAuthMode.allCases, id: \.self) { item in
                 Button {
+                    guard mode != item else { return }
+                    clearAllCredentials()
                     mode = item
                     errorMessage = nil
                     infoMessage = nil
@@ -309,18 +316,34 @@ private struct EmailAuthView: View {
 
     private var passwordValidation: some View {
         VStack(alignment: .leading, spacing: 7) {
-            ValidationRow(text: "8文字以上", isValid: password.count >= 8)
-            ValidationRow(text: "英字を含む", isValid: password.rangeOfCharacter(from: .letters) != nil)
-            ValidationRow(text: "数字を含む", isValid: password.rangeOfCharacter(from: .decimalDigits) != nil)
-            ValidationRow(text: "確認入力が一致", isValid: !confirmation.isEmpty && password == confirmation)
+            ValidationRow(text: "8文字以上", isValid: signUpPassword.count >= 8)
+            ValidationRow(text: "英字を含む", isValid: signUpPassword.rangeOfCharacter(from: .letters) != nil)
+            ValidationRow(text: "数字を含む", isValid: signUpPassword.rangeOfCharacter(from: .decimalDigits) != nil)
+            ValidationRow(text: "確認入力が一致", isValid: !signUpConfirmation.isEmpty && signUpPassword == signUpConfirmation)
         }
     }
 
+    private var emailBinding: Binding<String> {
+        Binding(
+            get: { mode == .signIn ? signInEmail : signUpEmail },
+            set: { mode == .signIn ? (signInEmail = $0) : (signUpEmail = $0) }
+        )
+    }
+
+    private var passwordBinding: Binding<String> {
+        Binding(
+            get: { mode == .signIn ? signInPassword : signUpPassword },
+            set: { mode == .signIn ? (signInPassword = $0) : (signUpPassword = $0) }
+        )
+    }
+
     private var canSubmit: Bool {
-        let validEmail = email.contains("@") && email.contains(".")
-        guard validEmail, !password.isEmpty else { return false }
+        let currentEmail = mode == .signIn ? signInEmail : signUpEmail
+        let currentPassword = mode == .signIn ? signInPassword : signUpPassword
+        let validEmail = currentEmail.contains("@") && currentEmail.contains(".")
+        guard validEmail, !currentPassword.isEmpty else { return false }
         if mode == .signUp {
-            return AuthService.isStrongPassword(password) && password == confirmation
+            return AuthService.isStrongPassword(signUpPassword) && signUpPassword == signUpConfirmation
         }
         return true
     }
@@ -334,14 +357,23 @@ private struct EmailAuthView: View {
         do {
             switch mode {
             case .signIn:
-                try await authService.signInWithEmail(email: email, password: password)
+                try await authService.signInWithEmail(email: signInEmail, password: signInPassword)
             case .signUp:
-                try await authService.signUpWithEmail(email: email, password: password)
+                try await authService.signUpWithEmail(email: signUpEmail, password: signUpPassword)
                 infoMessage = "確認メールが届いている場合は、メール内のリンクを開いてください。"
             }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func clearAllCredentials() {
+        focusedField = nil
+        signInEmail = ""
+        signInPassword = ""
+        signUpEmail = ""
+        signUpPassword = ""
+        signUpConfirmation = ""
     }
 }
 

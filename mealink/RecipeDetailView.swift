@@ -53,6 +53,7 @@ struct RecipeDetailView: View, Hashable {
                             onEditIngredients: { viewModel.openIngredientEditor() },
                             onAddMissingToShoppingList: { addMissingIngredientsToShoppingList(recipe) }
                         )
+                        PersonalRecipeNoteSection(viewModel: viewModel)
                         CTASection(viewModel: viewModel)
                         RecipeStepsView(
                             recipeId: recipe.id,
@@ -634,6 +635,52 @@ private struct IngredientEditorSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+    }
+}
+
+private struct PersonalRecipeNoteSection: View {
+    @ObservedObject var viewModel: RecipeDetailViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    EyebrowText(text: "My note")
+                    Text("自分用メモ")
+                        .font(.custom("HiraMinProN-W6", size: 16))
+                        .foregroundStyle(Color.ink)
+                }
+                Spacer()
+                Button {
+                    Task { await viewModel.savePersonalNoteToMyRecipes() }
+                } label: {
+                    if viewModel.isSavingMyRecipe {
+                        ProgressView()
+                            .scaleEffect(0.8)
+                            .tint(Color.ink)
+                    } else {
+                        Text("保存")
+                            .font(Typography.captionSemibold)
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.ink)
+            }
+
+            TextEditor(text: $viewModel.personalNote)
+                .font(Typography.bodySerifSm)
+                .foregroundStyle(Color.ink)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 84)
+                .padding(10)
+                .background(Color.surfaceSunken)
+                .overlay(
+                    RoundedRectangle(cornerRadius: CornerRadius.v2)
+                        .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                )
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
     }
 }
 

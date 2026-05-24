@@ -1104,6 +1104,9 @@ private struct ShoppingListView: View {
     @State private var errorMessage: String?
     @State private var successMessage: String?
     @State private var searchTask: Task<Void, Never>?
+    @State private var editingItem: ShoppingListItem?
+    @State private var showInventoryConfirm = false
+    @State private var selectedInventoryItemIds: Set<UUID> = []
 
     private let inventoryRepository = SupabaseInventoryRepository()
 
@@ -1153,15 +1156,11 @@ private struct ShoppingListView: View {
                     .padding(.horizontal, 22)
                 } else {
                     addCheckedToInventoryButton
-                    VStack(spacing: 0) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            if index > 0 { HairlineView() }
-                            ShoppingListRow(item: item) {
-                                toggleChecked(item)
-                            }
-                        }
+                    shoppingItemsSection(title: "食材", items: foodItems)
+                    if !otherItems.isEmpty {
+                        shoppingItemsSection(title: "その他", items: otherItems)
+                            .padding(.top, 18)
                     }
-                    .padding(.horizontal, 22)
                 }
             }
             .padding(.top, Spacing.xl)
@@ -1171,6 +1170,67 @@ private struct ShoppingListView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .task { await reload() }
+        .sheet(item: $editingItem) { item in
+            ShoppingListEditSheet(
+                item: item,
+                onSave: { name, amount, unit in
+                    await updateItem(item, name: name, amount: amount, unit: unit)
+                },
+                onDelete: {
+                    await deleteItem(item)
+                }
+            )
+        }
+        .sheet(isPresented: $showInventoryConfirm) {
+            ShoppingInventoryConfirmSheet(
+                items: checkedFoodItems,
+                selectedIds: $selectedInventoryItemIds,
+                isLoading: isLoading,
+                onCancel: { showInventoryConfirm = false },
+                onConfirm: {
+                    Task { await addSelectedCheckedItemsToInventory() }
+                }
+            )
+        }
+    }
+
+    private var foodItems: [ShoppingListItem] {
+        items.filter { $0.ingredientId != nil }
+    }
+
+    private var otherItems: [ShoppingListItem] {
+        items.filter { $0.ingredientId == nil }
+    }
+
+    private var checkedFoodItems: [ShoppingListItem] {
+        foodItems.filter(\.isChecked)
+    }
+
+    private func shoppingItemsSection(title: String, items sectionItems: [ShoppingListItem]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                EyebrowText(text: title)
+                Spacer()
+                Text("\(sectionItems.count)")
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.sub)
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 8)
+
+            VStack(spacing: 0) {
+                ForEach(Array(sectionItems.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { HairlineView() }
+                    ShoppingListRow(
+                        item: item,
+                        onToggle: { toggleChecked(item) },
+                        onEdit: { editingItem = item },
+                        onDelete: { Task { await deleteItem(item) } }
+                    )
+                }
+            }
+            .padding(.horizontal, 22)
+        }
     }
 
     private var shoppingHeader: some View {
@@ -1294,18 +1354,20 @@ private struct ShoppingListView: View {
 
     private var addCheckedToInventoryButton: some View {
         let checkedCount = items.filter(\.isChecked).count
+        let checkedFoodCount = checkedFoodItems.count
         return Button {
-            Task { await addCheckedItemsToInventory() }
+            selectedInventoryItemIds = Set(checkedFoodItems.map(\.id))
+            showInventoryConfirm = true
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "tray.and.arrow.down")
                     .font(.system(size: 14, weight: .medium))
-                Text(checkedCount > 0 ? "チェック済みを在庫に追加" : "買ったものをチェックしてください")
+                Text(checkedCount > 0 ? "チェック済みの食材を在庫に追加" : "買ったものをチェックしてください")
             }
         }
         .buttonStyle(PrimaryButtonStyle())
-        .disabled(checkedCount == 0 || isLoading)
-        .opacity(checkedCount > 0 ? 1 : 0.45)
+        .disabled(checkedFoodCount == 0 || isLoading)
+        .opacity(checkedFoodCount > 0 ? 1 : 0.45)
         .padding(.horizontal, 22)
         .padding(.bottom, 12)
     }
@@ -1369,7 +1431,7 @@ private struct ShoppingListView: View {
     }
 
     private func addManualItem() async {
-        guard let repository, let inventoryRepository else {
+        guard let repository else {
             errorMessage = "買い物リスト機能が利用できません"
             return
         }
@@ -1381,24 +1443,13 @@ private struct ShoppingListView: View {
         defer { isSubmitting = false }
 
         do {
-            let ingredient: IngredientSuggestion
-            if let selectedIngredient {
-                ingredient = selectedIngredient
-            } else {
-                let matches = try await inventoryRepository.searchIngredients(keyword: name)
-                if let match = matches.first(where: { $0.name == name }) {
-                    ingredient = match
-                } else {
-                    ingredient = try await inventoryRepository.insertUserIngredient(name: name)
-                }
-            }
             let amount = Double(quantity) ?? 1
             try await repository.addItem(
                 ShoppingListInsertRequest(
-                    ingredientId: ingredient.id,
-                    name: ingredient.name,
+                    ingredientId: selectedIngredient?.id,
+                    name: selectedIngredient?.name ?? name,
                     quantity: amount > 0 ? amount : 1,
-                    unit: unit.isEmpty ? (ingredient.unit ?? "個") : unit,
+                    unit: unit.isEmpty ? (selectedIngredient?.unit ?? "") : unit,
                     source: "manual",
                     sourceRecipeId: nil
                 )
@@ -1415,15 +1466,55 @@ private struct ShoppingListView: View {
         }
     }
 
-    private func addCheckedItemsToInventory() async {
+    private func updateItem(_ item: ShoppingListItem, name: String, amount: Double, unit: String) async {
         guard let repository else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         do {
-            let count = try await repository.addCheckedItemsToInventory(defaultLocation: "冷蔵")
+            try await repository.updateItem(
+                id: item.id,
+                name: name,
+                quantity: amount,
+                unit: unit,
+                ingredientId: item.ingredientId
+            )
+            successMessage = "買い物リストを更新しました"
+            await reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func deleteItem(_ item: ShoppingListItem) async {
+        guard let repository else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            try await repository.deleteItem(id: item.id)
+            successMessage = "買い物リストから削除しました"
+            await reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func addSelectedCheckedItemsToInventory() async {
+        guard let repository else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            let count = try await repository.addCheckedItemsToInventory(
+                itemIds: Array(selectedInventoryItemIds),
+                defaultLocation: "冷蔵"
+            )
             successMessage = count > 0 ? "\(count)件を在庫に追加しました" : "在庫に追加できるチェック済み項目がありません"
+            showInventoryConfirm = false
             await reload()
         } catch {
             errorMessage = error.localizedDescription
@@ -1434,10 +1525,12 @@ private struct ShoppingListView: View {
 private struct ShoppingListRow: View {
     let item: ShoppingListItem
     let onToggle: () -> Void
+    let onEdit: () -> Void
+    let onDelete: () -> Void
 
     var body: some View {
-        Button(action: onToggle) {
-            HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 14) {
+            Button(action: onToggle) {
                 RoundedRectangle(cornerRadius: CornerRadius.v2)
                     .fill(item.isChecked ? Color.ink : Color.clear)
                     .frame(width: 26, height: 26)
@@ -1451,28 +1544,218 @@ private struct ShoppingListRow: View {
                             .foregroundStyle(Color.bg)
                             .opacity(item.isChecked ? 1 : 0)
                     )
+            }
+            .buttonStyle(.plain)
 
+            Button(action: onToggle) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(item.name)
                         .font(.custom("HiraMinProN-W3", size: 16))
                         .foregroundStyle(item.isChecked ? Color.muted : Color.ink)
                         .strikethrough(item.isChecked, color: Color.muted)
-                    Text(item.recipeText)
+                    Text(item.ingredientId == nil ? "その他 · 在庫追加対象外" : item.recipeText)
                         .font(.system(size: 11))
                         .foregroundStyle(Color.sub)
                         .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Text("\(item.amountText)\(item.unit)")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(item.isChecked ? Color.muted : Color.ink)
+
+            Menu {
+                Button("編集", action: onEdit)
+                Button("削除", role: .destructive, action: onDelete)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.muted)
+                    .frame(width: 28, height: 28)
+            }
+        }
+        .padding(.vertical, 16)
+    }
+}
+
+private struct ShoppingListEditSheet: View {
+    let item: ShoppingListItem
+    let onSave: (String, Double, String) async -> Void
+    let onDelete: () async -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var quantity: String
+    @State private var unit: String
+    @State private var isSubmitting = false
+
+    init(
+        item: ShoppingListItem,
+        onSave: @escaping (String, Double, String) async -> Void,
+        onDelete: @escaping () async -> Void
+    ) {
+        self.item = item
+        self.onSave = onSave
+        self.onDelete = onDelete
+        _name = State(initialValue: item.name)
+        _quantity = State(initialValue: item.amountText)
+        _unit = State(initialValue: item.unit)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 18) {
+                EyebrowText(text: item.ingredientId == nil ? "Other item" : "Food item")
+                TextField("名前", text: $name)
+                    .font(Typography.bodySerif)
+                    .textFieldStyle(.plain)
+                    .padding(.bottom, 8)
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                    }
+
+                HStack(spacing: 18) {
+                    TextField("1", text: $quantity)
+                        .keyboardType(.decimalPad)
+                        .font(Typography.bodySerif)
+                        .frame(width: 90)
+                        .padding(.bottom, 8)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                        }
+                    TextField("単位", text: $unit)
+                        .font(Typography.bodySerif)
+                        .padding(.bottom, 8)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                        }
+                }
+
+                Button(role: .destructive) {
+                    Task {
+                        isSubmitting = true
+                        await onDelete()
+                        isSubmitting = false
+                        dismiss()
+                    }
+                } label: {
+                    Text("削除")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(GhostButtonStyle())
+                .disabled(isSubmitting)
 
                 Spacer()
-
-                Text("\(item.amountText)\(item.unit)")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(item.isChecked ? Color.muted : Color.ink)
             }
-            .padding(.vertical, 16)
-            .contentShape(Rectangle())
+            .padding(22)
+            .background(Color.bg)
+            .navigationTitle("買い物リストを編集")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("閉じる") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("保存") {
+                        Task {
+                            isSubmitting = true
+                            let amount = Double(quantity) ?? item.amount
+                            await onSave(
+                                name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                max(amount, 0.01),
+                                unit.trimmingCharacters(in: .whitespacesAndNewlines)
+                            )
+                            isSubmitting = false
+                            dismiss()
+                        }
+                    }
+                    .disabled(isSubmitting || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
         }
-        .buttonStyle(.plain)
+        .presentationDetents([.medium])
+    }
+}
+
+private struct ShoppingInventoryConfirmSheet: View {
+    let items: [ShoppingListItem]
+    @Binding var selectedIds: Set<UUID>
+    let isLoading: Bool
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("在庫に追加する食材を選択")
+                    .font(.custom("HiraMinProN-W6", size: 20))
+                    .foregroundStyle(Color.ink)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 24)
+                    .padding(.bottom, 8)
+
+                Text("その他に分類された項目は在庫に追加しません。")
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.sub)
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 18)
+
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(items) { item in
+                            Button {
+                                if selectedIds.contains(item.id) {
+                                    selectedIds.remove(item.id)
+                                } else {
+                                    selectedIds.insert(item.id)
+                                }
+                            } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: selectedIds.contains(item.id) ? "checkmark.square.fill" : "square")
+                                        .font(.system(size: 18, weight: .light))
+                                        .foregroundStyle(Color.ink)
+                                    Text(item.name)
+                                        .font(Typography.bodySerifSm)
+                                        .foregroundStyle(Color.ink)
+                                    Spacer()
+                                    Text("\(item.amountText)\(item.unit)")
+                                        .font(Typography.caption)
+                                        .foregroundStyle(Color.sub)
+                                }
+                                .padding(.vertical, 15)
+                            }
+                            .buttonStyle(.plain)
+                            HairlineView()
+                        }
+                    }
+                    .padding(.horizontal, 22)
+                }
+
+                Button {
+                    onConfirm()
+                } label: {
+                    if isLoading {
+                        ProgressView().tint(Color.bg)
+                    } else {
+                        Text("選択した食材を在庫に追加")
+                    }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(isLoading || selectedIds.isEmpty)
+                .opacity(selectedIds.isEmpty ? 0.45 : 1)
+                .padding(22)
+            }
+            .background(Color.bg)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("閉じる", action: onCancel)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

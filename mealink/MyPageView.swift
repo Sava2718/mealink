@@ -106,6 +106,12 @@ private struct MyPageContent: View {
 
                 HairlineView()
 
+                MyPageSummarySection(
+                    mealCount: viewModel.monthlyMealCount,
+                    latestCookingTitle: viewModel.latestCookingTitle,
+                    latestCookingDate: viewModel.latestCookingDateLabel
+                )
+
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 4) {
                         EyebrowText(text: "Library")
@@ -147,6 +153,65 @@ private struct MyPageContent: View {
             .padding(.bottom, 80)
         }
         .background(Color.bg)
+    }
+}
+
+private struct MyPageSummarySection: View {
+    let mealCount: Int
+    let latestCookingTitle: String?
+    let latestCookingDate: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            EyebrowText(text: "This month")
+                .padding(.bottom, 10)
+
+            HStack(spacing: 12) {
+                MyPageSummaryMetric(
+                    title: "食事記録",
+                    value: "\(mealCount)",
+                    caption: "今月"
+                )
+                MyPageSummaryMetric(
+                    title: "直近の調理",
+                    value: latestCookingTitle ?? "なし",
+                    caption: latestCookingDate ?? "未記録"
+                )
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 24)
+        .padding(.bottom, 10)
+    }
+}
+
+private struct MyPageSummaryMetric: View {
+    let title: String
+    let value: String
+    let caption: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(Typography.caption)
+                .foregroundStyle(Color.sub)
+            Text(value)
+                .font(.custom("HiraMinProN-W6", size: 18))
+                .foregroundStyle(Color.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(caption)
+                .font(Typography.caption)
+                .foregroundStyle(Color.muted)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color.surfaceSunken)
+        .overlay(
+            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                .stroke(Color.hairlineStrong, lineWidth: 0.5)
+        )
     }
 }
 
@@ -536,7 +601,14 @@ private extension View {
 final class MyPageViewModel: ObservableObject {
     @Published var showAuth: Bool = true
     @Published var displayName: String = "ユーザー"
+    @Published var monthlyMealCount: Int = 0
+    @Published var latestCookingTitle: String?
+    @Published var latestCookingDateLabel: String?
     private let authService = AuthService()
+    #if canImport(Supabase)
+    private let mealRecordRepository = MealRecordRepository()
+    private let cookingEventRepository = SupabaseCookingEventRepository()
+    #endif
 
     func refresh() async {
 #if canImport(Supabase)
@@ -548,6 +620,7 @@ final class MyPageViewModel: ObservableObject {
             } else {
                 showAuth = false
                 displayName = user.email ?? "ログイン中ユーザー"
+                await loadSummary()
             }
         } else {
             showAuth = true
@@ -560,6 +633,44 @@ final class MyPageViewModel: ObservableObject {
     func logout() async {
         do { try await authService.logout() } catch {}
         showAuth = true
+    }
+
+    private func loadSummary() async {
+        #if canImport(Supabase)
+        do {
+            let mealItems = try await loadMonthlyMeals()
+            let cookingItems: [CookingEventItem]
+            if let cookingEventRepository {
+                cookingItems = try await cookingEventRepository.fetchRecentEvents(limit: 1)
+            } else {
+                cookingItems = []
+            }
+            monthlyMealCount = mealItems.count
+            latestCookingTitle = cookingItems.first?.title
+            latestCookingDateLabel = cookingItems.first?.cookedDateLabel
+        } catch {
+            monthlyMealCount = 0
+            latestCookingTitle = nil
+            latestCookingDateLabel = nil
+        }
+        #endif
+    }
+
+    private func loadMonthlyMeals() async throws -> [CalendarMealItem] {
+        #if canImport(Supabase)
+        guard let mealRecordRepository else { return [] }
+        let calendar = Calendar.current
+        let now = Date()
+        let start = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+        let end = calendar.date(byAdding: DateComponents(month: 1, day: -1), to: start) ?? now
+        return try await mealRecordRepository.fetchCalendarMeals(
+            startDate: DateFormatterUtil.toString(start),
+            endDate: DateFormatterUtil.toString(end),
+            mealSlot: "all"
+        )
+        #else
+        return []
+        #endif
     }
 
 #if canImport(Supabase)

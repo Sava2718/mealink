@@ -32,6 +32,7 @@ struct SavedMyRecipeItem: Identifiable, Hashable, Decodable {
     let title: String
     let servings: Double
     let ingredients: [SavedMyRecipeIngredient]
+    let notes: String?
     let createdAt: String
 
     var ingredientSummary: String {
@@ -46,6 +47,7 @@ struct SavedMyRecipeItem: Identifiable, Hashable, Decodable {
         case title
         case servings
         case ingredients
+        case notes
         case createdAt = "created_at"
     }
 }
@@ -75,7 +77,7 @@ final class MyRecipeRepository {
         self.client = client
     }
 
-    func saveEditedRecipe(recipe: RecipeDetail, ingredients: [EditableRecipeIngredient]) async throws -> UUID {
+    func saveEditedRecipe(recipe: RecipeDetail, ingredients: [EditableRecipeIngredient], notes: String? = nil) async throws -> UUID {
         let uid = try requireUserId()
         let rows = ingredients
             .map { ingredient in
@@ -104,7 +106,7 @@ final class MyRecipeRepository {
             title: recipe.name,
             servings: Double(recipe.servings ?? 2),
             ingredients: rows,
-            notes: "材料を編集して保存"
+            notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "材料を編集して保存"
         )
 
         let response = try await client
@@ -122,7 +124,7 @@ final class MyRecipeRepository {
         let uid = try requireUserId()
         let response = try await client
             .from("my_recipes")
-            .select("id,source_recipe_id,title,servings,ingredients,created_at")
+            .select("id,source_recipe_id,title,servings,ingredients,notes,created_at")
             .eq("user_id", value: uid.uuidString)
             .order("created_at", ascending: false)
             .limit(limit)
@@ -151,3 +153,9 @@ private struct MyRecipeIdRow: Decodable {
     let id: UUID
 }
 #endif
+
+private extension String {
+    var nilIfEmpty: String? {
+        isEmpty ? nil : self
+    }
+}

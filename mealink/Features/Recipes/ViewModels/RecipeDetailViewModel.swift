@@ -28,6 +28,7 @@ final class RecipeDetailViewModel: ObservableObject {
     @Published var isCompletingCooking = false
     @Published var showIngredientEditor = false
     @Published var editableIngredients: [EditableRecipeIngredient] = []
+    @Published var personalNote = ""
     @Published var isSavingMyRecipe = false
     @Published var myRecipeSavedToast = false
 
@@ -96,6 +97,7 @@ final class RecipeDetailViewModel: ObservableObject {
         print("🔍 [RecipeDetailViewModel] Loading recipe detail: \(recipeId)")
         isLoading = true
         errorMessage = nil
+        personalNote = savedRecipe?.notes ?? ""
 
         do {
             // Fetch recipe summary to get basic info
@@ -233,7 +235,7 @@ final class RecipeDetailViewModel: ObservableObject {
         isSavingMyRecipe = true
         defer { isSavingMyRecipe = false }
         do {
-            _ = try await myRecipeRepo.saveEditedRecipe(recipe: recipe, ingredients: cleaned)
+            _ = try await myRecipeRepo.saveEditedRecipe(recipe: recipe, ingredients: cleaned, notes: personalNote)
             showIngredientEditor = false
             myRecipeSavedToast = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
@@ -241,6 +243,39 @@ final class RecipeDetailViewModel: ObservableObject {
             }
         } catch {
             errorMessage = "マイレシピへの保存に失敗しました: \(error.localizedDescription)"
+        }
+        #else
+        errorMessage = "マイレシピ機能が利用できません"
+        #endif
+    }
+
+    func savePersonalNoteToMyRecipes() async {
+        guard let recipe else { return }
+        guard !isSavingMyRecipe else { return }
+        let ingredients = recipe.ingredients.map {
+            EditableRecipeIngredient(
+                ingredientId: $0.ingredientId,
+                name: $0.name,
+                amountText: $0.requiredAmount.map { QuantityFormatter.format($0) } ?? "",
+                unit: $0.requiredUnit
+            )
+        }
+
+        #if canImport(Supabase)
+        guard let myRecipeRepo else {
+            errorMessage = "マイレシピ機能が利用できません"
+            return
+        }
+        isSavingMyRecipe = true
+        defer { isSavingMyRecipe = false }
+        do {
+            _ = try await myRecipeRepo.saveEditedRecipe(recipe: recipe, ingredients: ingredients, notes: personalNote)
+            myRecipeSavedToast = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                self?.myRecipeSavedToast = false
+            }
+        } catch {
+            errorMessage = "メモの保存に失敗しました: \(error.localizedDescription)"
         }
         #else
         errorMessage = "マイレシピ機能が利用できません"

@@ -84,7 +84,7 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
 }
 
 struct ShoppingListInsertRequest {
-    let ingredientId: UUID
+    let ingredientId: UUID?
     let name: String
     let quantity: Double
     let unit: String
@@ -95,8 +95,10 @@ struct ShoppingListInsertRequest {
 protocol ShoppingListRepository {
     func fetchActiveItems() async throws -> [ShoppingListItem]
     func addItem(_ request: ShoppingListInsertRequest) async throws
+    func updateItem(id: UUID, name: String, quantity: Double, unit: String, ingredientId: UUID?) async throws
     func updateChecked(id: UUID, isChecked: Bool) async throws
-    func addCheckedItemsToInventory(defaultLocation: String) async throws -> Int
+    func deleteItem(id: UUID) async throws
+    func addCheckedItemsToInventory(itemIds: [UUID], defaultLocation: String) async throws -> Int
 }
 
 #if canImport(Supabase)
@@ -141,6 +143,23 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
             .execute()
     }
 
+    func updateItem(id: UUID, name: String, quantity: Double, unit: String, ingredientId: UUID?) async throws {
+        let uid = try requireUserId()
+        let payload = ShoppingListUpdatePayload(
+            ingredient_id: ingredientId,
+            name: name,
+            quantity: quantity,
+            unit: unit
+        )
+
+        _ = try await client
+            .from("shopping_list_items")
+            .update(payload)
+            .eq("id", value: id.uuidString)
+            .eq("user_id", value: uid.uuidString)
+            .execute()
+    }
+
     func updateChecked(id: UUID, isChecked: Bool) async throws {
         let uid = try requireUserId()
         let checkedAt = isChecked ? ISO8601DateFormatter().string(from: Date()) : nil
@@ -154,10 +173,22 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
             .execute()
     }
 
-    func addCheckedItemsToInventory(defaultLocation: String = "冷蔵") async throws -> Int {
+    func deleteItem(id: UUID) async throws {
+        let uid = try requireUserId()
+
+        _ = try await client
+            .from("shopping_list_items")
+            .delete()
+            .eq("id", value: id.uuidString)
+            .eq("user_id", value: uid.uuidString)
+            .execute()
+    }
+
+    func addCheckedItemsToInventory(itemIds: [UUID], defaultLocation: String = "冷蔵") async throws -> Int {
         let uid = try requireUserId()
         let activeItems = try await fetchActiveItems()
-        let targets = activeItems.filter { $0.isChecked && $0.ingredientId != nil }
+        let selectedIds = Set(itemIds)
+        let targets = activeItems.filter { $0.isChecked && $0.ingredientId != nil && selectedIds.contains($0.id) }
         guard !targets.isEmpty else { return 0 }
 
         let inventoryRows = targets.compactMap { item -> ShoppingInventoryInsertPayload? in
@@ -201,7 +232,7 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
 
 private struct ShoppingListInsertPayload: Encodable {
     let user_id: UUID
-    let ingredient_id: UUID
+    let ingredient_id: UUID?
     let name: String
     let quantity: Double
     let unit: String
@@ -209,8 +240,28 @@ private struct ShoppingListInsertPayload: Encodable {
     let source_recipe_id: UUID?
 }
 
+private struct ShoppingListUpdatePayload: Encodable {
+    let ingredient_id: UUID?
+    let name: String
+    let quantity: Double
+    let unit: String
+}
+
 private struct ShoppingListCheckedPayload: Encodable {
     let checked_at: String?
+
+    enum CodingKeys: String, CodingKey {
+        case checked_at
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if let checked_at {
+            try container.encode(checked_at, forKey: .checked_at)
+        } else {
+            try container.encodeNil(forKey: .checked_at)
+        }
+    }
 }
 
 private struct ShoppingListAddedPayload: Encodable {
