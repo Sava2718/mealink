@@ -764,27 +764,15 @@ private struct CTASection: View {
     @ObservedObject var viewModel: RecipeDetailViewModel
 
     var body: some View {
-        VStack(spacing: 12) {
-            Button {
-                Task { await viewModel.addToTodayDinner() }
-            } label: {
-                Text("今日作る · Add to tonight")
-            }
-            .buttonStyle(PrimaryButtonStyle())
-
-            Button {
-                viewModel.showComingSoonAlert()
-            } label: {
-                Text("作り方を見る ↓")
-            }
-            .buttonStyle(GhostButtonStyle())
+        Button {
+            Task { await viewModel.addToTodayDinner() }
+        } label: {
+            Text("今日作る · Add to tonight")
         }
+        .buttonStyle(PrimaryButtonStyle())
         .padding(.horizontal, 22)
         .padding(.top, 28)
         .padding(.bottom, 36)
-        .alert("機能は準備中です", isPresented: $viewModel.showFeatureComingSoon) {
-            Button("OK") {}
-        }
     }
 }
 

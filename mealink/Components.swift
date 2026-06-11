@@ -338,116 +338,94 @@ struct RecipeCard: View {
     let onTap: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Image section
-            ZStack(alignment: .topTrailing) {
-                if let photoUrl = recipe.photo_url, let url = URL(string: photoUrl) {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        case .empty, .failure:
-                            gradientPlaceholder
-                        @unknown default:
-                            gradientPlaceholder
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 0) {
+                // Image section
+                ZStack(alignment: .topTrailing) {
+                    Group {
+                        if let photoUrl = recipe.photo_url, let url = URL(string: photoUrl) {
+                            AsyncImage(url: url) { phase in
+                                switch phase {
+                                case .success(let image):
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                default:
+                                    recipePlaceholder
+                                }
+                            }
+                        } else {
+                            recipePlaceholder
                         }
                     }
                     .frame(height: 120)
                     .clipped()
-                } else {
-                    gradientPlaceholder
-                        .frame(height: 120)
-                }
 
-                // Badge
-                if recipe.can_cook {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 10, weight: .bold))
-                        Text("作れる")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color.success)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .padding(8)
-                } else {
-                    Text("不足\(recipe.shortage_items_count)")
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.warning)
-                        .foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .padding(8)
-                }
-            }
-
-            // Info section
-            VStack(alignment: .leading, spacing: 6) {
-                Text(recipe.recipe_name)
-                    .font(Typography.bodySemibold)
-                    .foregroundStyle(Color.textColor)
-                    .lineLimit(2)
-
-                HStack(spacing: 10) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "clock")
-                            .font(.system(size: 11))
-                        Text("\(recipe.cook_time ?? 0)分")
-                            .font(.system(size: 11))
-                    }
-                    HStack(spacing: 4) {
-                        Image(systemName: "person.2")
-                            .font(.system(size: 11))
-                        Text("\(recipe.servings ?? 0)人分")
-                            .font(.system(size: 11))
+                    // Status badge
+                    if recipe.can_cook {
+                        Text("○ Ready")
+                            .font(.system(size: 9, weight: .semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(Color.sage)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.bg.opacity(0.88))
+                            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                            .padding(8)
+                    } else {
+                        Text("− \(recipe.shortage_items_count) items")
+                            .font(.system(size: 9, weight: .semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(Color.ochre)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.bg.opacity(0.88))
+                            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                            .padding(8)
                     }
                 }
-                .foregroundStyle(Color.textLight)
-            }
-            .padding(12)
 
-            // Add button
-            Button(action: onTap) {
-                Text("今日作る")
-                    .font(Typography.smallSemibold)
-                    .foregroundStyle(Color.primary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                // Info section
+                VStack(alignment: .leading, spacing: 4) {
+                    EyebrowText(text: String.categoryLabel(recipe.category))
+                        .padding(.top, 10)
+
+                    Text(recipe.recipe_name)
+                        .font(.custom("HiraMinProN-W3", size: 14))
+                        .foregroundStyle(Color.ink)
+                        .lineSpacing(2)
+                        .lineLimit(2)
+                        .padding(.top, 2)
+
+                    HStack {
+                        Text("\(recipe.cook_time ?? 0) min")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.sub)
+                        Spacer()
+                        Text("\(recipe.servings ?? 0) servings")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.sub)
+                    }
+                    .padding(.top, 6)
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 12)
             }
+            .background(Color.surface)
+            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
             .overlay(
-                Rectangle()
-                    .fill(Color.border)
-                    .frame(height: 1),
-                alignment: .top
+                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                    .stroke(Color.hairlineStrong, lineWidth: 0.5)
             )
         }
-        .background(Color.card)
-        .cornerRadius(CornerRadius.xxl)
-        .shadow(
-            color: ShadowStyle.elevated.color,
-            radius: ShadowStyle.elevated.radius,
-            x: ShadowStyle.elevated.x,
-            y: ShadowStyle.elevated.y
-        )
+        .buttonStyle(.plain)
     }
 
-    private var gradientPlaceholder: some View {
-        LinearGradient(
-            colors: [Color.primaryLight, Color(hex: "#FFD4C4")],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .overlay(
-            Image(systemName: "fork.knife")
-                .font(.system(size: 48))
-                .foregroundStyle(Color.primary.opacity(0.5))
-        )
+    private var recipePlaceholder: some View {
+        Color.surfaceSunken
+            .overlay(
+                Image(systemName: "fork.knife")
+                    .font(.system(size: 24))
+                    .foregroundStyle(Color.muted)
+            )
     }
 }
 

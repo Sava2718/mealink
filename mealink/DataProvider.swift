@@ -3,6 +3,7 @@ import Foundation
 protocol DataProvider {
     func fetchRecipeSummary() async throws -> [DBRecipeSummaryRow]
     func fetchRecipeRequirements(recipeId: UUID) async throws -> [DBRecipeRequirementRow]
+    func fetchRecipesByIngredientId(ingredientId: UUID) async throws -> [DBRecipeSummaryRow]
     func fetchInventory() async throws -> [InventoryItem]
     func fetchAggregatedInventory() async throws -> [AggregatedInventoryItem]
     func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow]
@@ -98,6 +99,10 @@ final class MockDataProvider: DataProvider {
                 recipeName: "サンプル"
             )
         ]
+    }
+
+    func fetchRecipesByIngredientId(ingredientId: UUID) async throws -> [DBRecipeSummaryRow] {
+        try await fetchRecipeSummary()
     }
 
     func fetchInventory() async throws -> [InventoryItem] {
@@ -244,6 +249,24 @@ final class SupabaseDataProvider: DataProvider {
             if let raw { print("[RecipeRequirements] decode error raw:", raw) }
             throw error
         }
+    }
+
+    func fetchRecipesByIngredientId(ingredientId: UUID) async throws -> [DBRecipeSummaryRow] {
+        // Run both queries in parallel: full summary + ingredient→recipe_id lookup (uses idx_recipe_ingredients_ingredient_id)
+        async let summariesTask: [DBRecipeSummaryRow] = fetchRecipeSummary()
+        async let idResponseTask = client
+            .from("recipe_ingredients")
+            .select("recipe_id")
+            .eq("ingredient_id", value: ingredientId.uuidString)
+            .execute()
+
+        let (summaries, idResponse) = try await (summariesTask, idResponseTask)
+
+        struct RecipeIdRow: Decodable { let recipe_id: UUID }
+        let idRows: [RecipeIdRow] = try decodeResponse(data: idResponse.data)
+        let matchingIds = Set(idRows.map { $0.recipe_id })
+
+        return summaries.filter { matchingIds.contains($0.recipe_id) }
     }
 
     func fetchInventory() async throws -> [InventoryItem] {

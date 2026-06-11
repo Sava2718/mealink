@@ -221,11 +221,15 @@ private struct HomeView: View {
 
     // MARK: - Date helpers
 
-    private var eyebrowDate: String {
+    private static let eyebrowDateFormatter: DateFormatter = {
         let fmt = DateFormatter()
         fmt.locale = Locale(identifier: "ja_JP")
         fmt.dateFormat = "M月d日 (E)"
-        return fmt.string(from: Date())
+        return fmt
+    }()
+
+    private var eyebrowDate: String {
+        Self.eyebrowDateFormatter.string(from: Date())
     }
 
     // MARK: - Body
@@ -249,7 +253,7 @@ private struct HomeView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "checklist")
                                     .font(.system(size: 15, weight: .light))
-                                Text("\(shoppingItems.count)")
+                                Text("\(shoppingItems.filter { !$0.isChecked }.count)")
                                     .font(.system(size: 12, weight: .semibold))
                             }
                             .foregroundStyle(Color.ink)
@@ -1461,6 +1465,8 @@ private struct ShoppingListView: View {
             suggestions = []
             successMessage = "買い物リストに追加しました"
             await reload()
+            try? await Task.sleep(for: .seconds(2))
+            successMessage = nil
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -1482,6 +1488,8 @@ private struct ShoppingListView: View {
             )
             successMessage = "買い物リストを更新しました"
             await reload()
+            try? await Task.sleep(for: .seconds(2))
+            successMessage = nil
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -1497,6 +1505,8 @@ private struct ShoppingListView: View {
             try await repository.deleteItem(id: item.id)
             successMessage = "買い物リストから削除しました"
             await reload()
+            try? await Task.sleep(for: .seconds(2))
+            successMessage = nil
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -1796,95 +1806,110 @@ private struct AddRecipeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.lg) {
-                // Search bar
-                HStack(spacing: Spacing.md) {
+            VStack(alignment: .leading, spacing: 0) {
+                // Search bar — underline style (matches TodayMenuView)
+                HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
-                        .foregroundStyle(Color.textLight)
-                    TextField("レシピ検索...", text: $searchText)
-                        .font(Typography.body)
-                        .foregroundStyle(Color.textColor)
-                }
-                .padding(.horizontal, Spacing.lg)
-                .padding(.vertical, 14)
-                .background(Color.card)
-                .cornerRadius(CornerRadius.lg)
-
-                // Category chips
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Spacing.sm) {
-                        ForEach(categories, id: \.self) { category in
-                            CategoryChip(
-                                label: category,
-                                selected: category == selectedCuisine
-                            )
-                            .onTapGesture {
-                                selectedCuisine = category
-                            }
+                        .font(.system(size: 16, weight: .light))
+                        .foregroundStyle(Color.muted)
+                    TextField("レシピを検索...", text: $searchText)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.ink)
+                    if !searchText.isEmpty {
+                        Button { searchText = "" } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12, weight: .light))
+                                .foregroundStyle(Color.muted)
                         }
                     }
                 }
+                .padding(.vertical, 10)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 20)
 
-                // Filter info bar
+                // Category tabs — underline style (matches TodayMenuView)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(categories, id: \.self) { cat in
+                            let isActive = selectedCuisine == cat
+                            Button { selectedCuisine = cat } label: {
+                                Text(cat)
+                                    .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                                    .foregroundStyle(isActive ? Color.ink : Color.muted)
+                                    .padding(.vertical, 12)
+                                    .padding(.trailing, 18)
+                                    .overlay(alignment: .bottom) {
+                                        Rectangle()
+                                            .fill(isActive ? Color.ink : Color.clear)
+                                            .frame(height: 1.5)
+                                            .offset(y: 0.5)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.leading, 22)
+                }
+                .padding(.top, 16)
+                .overlay(alignment: .bottom) { HairlineView() }
+
+                // Filter bar
                 HStack {
-                    Text("\(filteredRecipes.count)件")
-                        .font(Typography.small)
-                        .foregroundStyle(Color.textLight)
-
+                    EyebrowText(text: "\(filteredRecipes.count) recipes")
                     Spacer()
-
-                    HStack(spacing: Spacing.sm) {
+                    HStack(spacing: 8) {
                         Text("作れるものだけ")
-                            .font(Typography.small)
-                            .foregroundStyle(Color.textLight)
-
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.sub)
                         Toggle("", isOn: $showCanMakeOnly)
                             .labelsHidden()
-                            .scaleEffect(0.8)
+                            .scaleEffect(0.75)
+                            .tint(Color.ink)
                     }
                 }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 14)
 
-                // Recipe grid
+                // Content
                 if isLoading {
                     ProgressView()
                         .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, Spacing.xxxl)
+                        .padding(.vertical, 60)
                 } else if let message = errorMessage {
                     Text(message)
-                        .foregroundColor(.danger)
-                        .font(Typography.bodyMedium)
-                } else {
-                    let list = filteredRecipes
-                    if list.isEmpty {
-                        VStack(spacing: Spacing.lg) {
-                            Text("🔍")
-                                .font(.system(size: 48))
-                            Text("該当するレシピがありません")
-                                .font(Typography.body)
-                                .foregroundStyle(Color.textLight)
-                        }
+                        .font(Typography.caption)
+                        .foregroundStyle(Color.clay)
+                        .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, Spacing.xxxl)
-                    } else {
-                        LazyVGrid(
-                            columns: [
-                                GridItem(.flexible(), spacing: 12),
-                                GridItem(.flexible(), spacing: 12)
-                            ],
-                            spacing: 12
-                        ) {
-                            ForEach(list) { recipe in
-                                RecipeCard(recipe: recipe) {
-                                    print("📝 [AddRecipeView] Recipe card tapped: \(recipe.recipe_name)")
-                                    onSelect(recipe)
-                                }
+                        .padding(.horizontal, 22)
+                        .padding(.top, 60)
+                } else if filteredRecipes.isEmpty {
+                    Text("該当するレシピがありません")
+                        .font(Typography.bodySerif)
+                        .foregroundStyle(Color.muted)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 60)
+                } else {
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: 14),
+                            GridItem(.flexible(), spacing: 14)
+                        ],
+                        spacing: 24
+                    ) {
+                        ForEach(filteredRecipes) { recipe in
+                            RecipeCard(recipe: recipe) {
+                                onSelect(recipe)
                             }
                         }
                     }
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 32)
                 }
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.xl)
             .padding(.bottom, 100)
         }
         .background(Color.bg)
@@ -1949,10 +1974,6 @@ private struct AddRecipeView: View {
         } else {
             return categoryFiltered
         }
-    }
-
-    private func normalizedCuisine(_ cuisine: String?) -> String {
-        return String.normalizedCuisine(cuisine)
     }
 
     private func recipeSearchKeys(_ text: String) -> [String] {

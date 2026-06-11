@@ -292,17 +292,8 @@ struct IngredientDetailView: View {
         relatedRecipeError = nil
 
         do {
-            let recipes = try await dataProvider.fetchRecipeSummary()
-            var matches: [DBRecipeSummaryRow] = []
-
-            for recipe in recipes {
-                let requirements = try await dataProvider.fetchRecipeRequirements(recipeId: recipe.recipe_id)
-                if requirements.contains(where: { matchesIngredientName($0.ingredientName) }) {
-                    matches.append(recipe)
-                }
-            }
-
-            relatedRecipes = matches.sorted {
+            let recipes = try await dataProvider.fetchRecipesByIngredientId(ingredientId: ingredient.id)
+            relatedRecipes = recipes.sorted {
                 if $0.can_cook != $1.can_cook {
                     return $0.can_cook && !$1.can_cook
                 }
@@ -314,21 +305,6 @@ struct IngredientDetailView: View {
         }
 
         isLoadingRelatedRecipes = false
-    }
-
-    private func matchesIngredientName(_ recipeIngredientName: String) -> Bool {
-        let stockName = normalizedIngredientName(ingredient.name)
-        let requirementName = normalizedIngredientName(recipeIngredientName)
-        return stockName == requirementName
-            || stockName.localizedCaseInsensitiveContains(requirementName)
-            || requirementName.localizedCaseInsensitiveContains(stockName)
-    }
-
-    private func normalizedIngredientName(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: "　", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
