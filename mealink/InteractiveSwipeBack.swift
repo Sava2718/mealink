@@ -5,7 +5,7 @@ import UIKit
 
 struct InteractiveSwipeBackModifier: ViewModifier {
     var prevSnapshot: UIImage? = nil
-    var edgeWidth: CGFloat = UIScreen.main.bounds.width / 2
+    var edgeWidth: CGFloat = UIScreen.main.bounds.width
     var thresholdRatio: CGFloat = 0.40
     var isEnabled: Bool = true
     var onDismiss: (() -> Void)? = nil
@@ -71,13 +71,14 @@ struct InteractiveSwipeBackModifier: ViewModifier {
                             }
                         }
                     } else {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        // dampingFraction: 1.0 = 完全減衰（オーバーシュートなし）でジャークを防ぐ
+                        withAnimation(.spring(response: 0.28, dampingFraction: 1.0)) {
                             dragOffset = 0
                         }
                     }
                 },
                 onCancelled: {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 1.0)) {
                         dragOffset = 0
                     }
                 }
@@ -140,11 +141,12 @@ private struct SwipeBackDetector: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         private var isEnabled: Bool = true
-        private var edgeWidth: CGFloat = UIScreen.main.bounds.width / 2
+        private var edgeWidth: CGFloat = UIScreen.main.bounds.width
         private var onChanged: ((CGFloat) -> Void)?
         private var onEnded: ((CGFloat, CGFloat) -> Void)?
         private var onCancelled: (() -> Void)?
         private var isDragging = false
+        private var scrollRestoreList: [UIScrollView] = []
         private weak var navigationController: UINavigationController?
         private var previousInteractivePopEnabled: Bool?
 
@@ -234,11 +236,7 @@ private struct SwipeBackDetector: UIViewRepresentable {
             case .began:
                 let startX = g.location(in: g.view).x - tx
                 isDragging = startX <= edgeWidth
-                if isDragging {
-                    // スワイプ確定時にビュー階層内の ScrollView を強制キャンセルして縦スクロールを止める。
-                    // isEnabled の false→true トグルで進行中のジェスチャーを .cancelled に遷移させる。
-                    cancelScrollGestures(in: g.view)
-                }
+                if isDragging { disableScrolling(in: g.view) }
             case .changed:
                 guard isDragging else { return }
                 onChanged?(max(0, tx))
@@ -246,21 +244,46 @@ private struct SwipeBackDetector: UIViewRepresentable {
                 guard isDragging else { return }
                 isDragging = false
                 onEnded?(max(0, tx), vx)
+                // スナップバックアニメーション（~0.28s）完了後にスクロール復元
+                scheduleScrollRestore()
             default:
                 if isDragging {
                     isDragging = false
                     onCancelled?()
+                    scheduleScrollRestore()
                 }
             }
         }
 
-        private func cancelScrollGestures(in view: UIView?) {
+        // MARK: - Scroll suppression
+
+        private func disableScrolling(in view: UIView?) {
             guard let view else { return }
-            if let sv = view as? UIScrollView {
-                sv.panGestureRecognizer.isEnabled = false
-                sv.panGestureRecognizer.isEnabled = true
+            if let sv = view as? UIScrollView, sv.isScrollEnabled {
+                let offset = sv.contentOffset
+                sv.isScrollEnabled = false
+                // 即座にオフセットを固定してゴムバンドのスナップ戻りを防ぐ
+                sv.setContentOffset(offset, animated: false)
+                scrollRestoreList.append(sv)
             }
-            view.subviews.forEach { cancelScrollGestures(in: $0) }
+            view.subviews.forEach { disableScrolling(in: $0) }
+        }
+
+        private func scheduleScrollRestore() {
+            let list = scrollRestoreList
+            scrollRestoreList.removeAll()
+            // アニメーション完了後に復元（即時復元だとアニメーション中に再スクロールが発生する）
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                list.forEach { sv in
+                    guard sv.window != nil else { return }
+                    // 有効範囲内にクランプしてから再有効化（範囲外オフセットによるスナップを防ぐ）
+                    let minY = -sv.adjustedContentInset.top
+                    let maxY = max(minY, sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom)
+                    let clampedY = min(max(minY, sv.contentOffset.y), maxY)
+                    sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: clampedY), animated: false)
+                    sv.isScrollEnabled = true
+                }
+            }
         }
 
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
@@ -286,7 +309,7 @@ private struct SwipeBackDetector: UIViewRepresentable {
 extension View {
     func interactiveSwipeBack(
         prevSnapshot: UIImage? = nil,
-        edgeWidth: CGFloat = UIScreen.main.bounds.width / 2,
+        edgeWidth: CGFloat = UIScreen.main.bounds.width,
         thresholdRatio: CGFloat = 0.40,
         isEnabled: Bool = true,
         onDismiss: (() -> Void)? = nil

@@ -17,7 +17,6 @@ struct MyPageView: View {
     @State private var showLeftovers = false
     @State private var showMyRecipes = false
     @State private var showSwipeTest = false
-    @State private var swipeTestSnapshot: UIImage? = nil
 
     init(dataProvider: any DataProvider, popToRootID: Int = 0) {
         self.dataProvider = dataProvider
@@ -38,8 +37,7 @@ struct MyPageView: View {
                             showFavorites: $showFavorites,
                             showLeftovers: $showLeftovers,
                             showMyRecipes: $showMyRecipes,
-                            showSwipeTest: $showSwipeTest,
-                            swipeTestSnapshot: $swipeTestSnapshot
+                            showSwipeTest: $showSwipeTest
                         )
                     }
                 }
@@ -76,7 +74,6 @@ struct MyPageView: View {
 
             if showSwipeTest {
                 SwipeTestView(
-                    prevSnapshot: swipeTestSnapshot,
                     onClose: closeSwipeTest
                 )
                 .zIndex(1)
@@ -99,7 +96,6 @@ private struct MyPageContent: View {
     @Binding var showLeftovers: Bool
     @Binding var showMyRecipes: Bool
     @Binding var showSwipeTest: Bool
-    @Binding var swipeTestSnapshot: UIImage?
 
     var body: some View {
         ScrollView {
@@ -170,10 +166,7 @@ private struct MyPageContent: View {
                         icon: "hand.draw",
                         eyebrow: "Dev",
                         title: "スワイプ試験用画面",
-                        action: {
-                            swipeTestSnapshot = captureKeyWindow()
-                            showSwipeTest = true
-                        }
+                        action: { showSwipeTest = true }
                     )
                 }
                 .padding(.horizontal, 22)
@@ -183,18 +176,6 @@ private struct MyPageContent: View {
             .padding(.bottom, 80)
         }
         .background(Color.bg)
-    }
-
-    private func captureKeyWindow() -> UIImage? {
-        guard let window = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows })
-            .first(where: { $0.isKeyWindow })
-        else { return nil }
-        let renderer = UIGraphicsImageRenderer(size: window.bounds.size)
-        return renderer.image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
-        }
     }
 }
 
@@ -767,7 +748,6 @@ final class MyPageViewModel: ObservableObject {
 // MARK: - Swipe Test View
 
 private struct SwipeTestView: View {
-    let prevSnapshot: UIImage?
     let onClose: () -> Void
 
     var body: some View {
@@ -862,7 +842,7 @@ private struct SwipeTestView: View {
         .background(Color.bg)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
-        .interactiveSwipeBack(prevSnapshot: prevSnapshot, onDismiss: onClose)
+        .interactiveSwipeBack(onDismiss: onClose)
     }
 
     private let checkItems = [
