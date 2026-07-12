@@ -2,9 +2,6 @@ import SwiftUI
 import UIKit
 
 // MARK: - Interactive Swipe Back
-//
-// HorizontalSwipeDetector と同じ UIViewRepresentable + UIPanGestureRecognizer パターン。
-// DragGesture は ScrollView との競合でラグが出るため UIKit 側で直接制御する。
 
 struct InteractiveSwipeBackModifier: ViewModifier {
     var edgeWidth: CGFloat = 10
@@ -23,7 +20,7 @@ struct InteractiveSwipeBackModifier: ViewModifier {
                     Color.clear.onAppear { screenWidth = geo.size.width }
                 }
             )
-            .overlay(
+            .background(
                 SwipeBackDetector(
                     isEnabled: isEnabled,
                     edgeWidth: edgeWidth,
@@ -50,7 +47,6 @@ struct InteractiveSwipeBackModifier: ViewModifier {
                         }
                     }
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             )
     }
 }
@@ -67,7 +63,8 @@ private struct SwipeBackDetector: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let v = UIView()
         v.backgroundColor = .clear
-        v.addGestureRecognizer(context.coordinator.pan)
+        // タッチを横取りしない — ジェスチャーは親 ViewController の view に追加する
+        v.isUserInteractionEnabled = false
         return v
     }
 
@@ -79,9 +76,14 @@ private struct SwipeBackDetector: UIViewRepresentable {
             onEnded: onEnded,
             onCancelled: onCancelled
         )
+        DispatchQueue.main.async {
+            context.coordinator.installIfNeeded(relativeTo: uiView)
+        }
     }
 
-    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {}
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.removeGesture()
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -96,7 +98,6 @@ private struct SwipeBackDetector: UIViewRepresentable {
         lazy var pan: UIPanGestureRecognizer = {
             let g = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
             g.delegate = self
-            // cancelsTouchesInView = false → ボタン等のタップをブロックしない
             g.cancelsTouchesInView = false
             g.delaysTouchesBegan = false
             return g
@@ -116,13 +117,34 @@ private struct SwipeBackDetector: UIViewRepresentable {
             self.onCancelled = onCancelled
         }
 
+        // UIViewController の root view を探してジェスチャーを追加する。
+        // これにより ScrollView はタッチを受け取り続け縦スクロールが機能する。
+        func installIfNeeded(relativeTo anchorView: UIView) {
+            guard pan.view == nil else { return }
+            var candidate: UIView? = anchorView.superview
+            while let view = candidate {
+                if view.next is UIViewController {
+                    view.addGestureRecognizer(pan)
+                    return
+                }
+                candidate = view.superview
+            }
+            // フォールバック: UIWindow に追加
+            if let window = anchorView.window {
+                window.addGestureRecognizer(pan)
+            }
+        }
+
+        func removeGesture() {
+            pan.view?.removeGestureRecognizer(pan)
+        }
+
         @objc func handlePan(_ g: UIPanGestureRecognizer) {
             let tx = g.translation(in: g.view).x
             let vx = g.velocity(in: g.view).x
 
             switch g.state {
             case .began:
-                // 現在位置 - 変位量 = ジェスチャー開始位置
                 let startX = g.location(in: g.view).x - tx
                 isDragging = startX <= edgeWidth
             case .changed:
