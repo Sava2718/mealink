@@ -380,11 +380,13 @@ create table if not exists public.shopping_list_items (
   source_recipe_id uuid references public.recipes(id),
   checked_at timestamptz,
   added_to_inventory_at timestamptz,
+  sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
 ```
 
 原則として、在庫連動する項目は `ingredient_id` を必須にする。自由入力メモを許す場合は、`ingredient_id null` の項目を在庫連動対象外として扱う。
+一般 TODO としてユーザーが並べ替えた順序は `sort_order` に保存し、表示順の主キーにする。
 
 ---
 

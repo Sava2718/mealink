@@ -11,6 +11,7 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
     var checkedAt: String?
     let addedToInventoryAt: String?
     let createdAt: String?
+    var sortOrder: Int
 
     init(
         id: UUID,
@@ -22,7 +23,8 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
         sourceRecipeId: UUID?,
         checkedAt: String?,
         addedToInventoryAt: String?,
-        createdAt: String?
+        createdAt: String?,
+        sortOrder: Int = 0
     ) {
         self.id = id
         self.ingredientId = ingredientId
@@ -34,6 +36,7 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
         self.checkedAt = checkedAt
         self.addedToInventoryAt = addedToInventoryAt
         self.createdAt = createdAt
+        self.sortOrder = sortOrder
     }
 
     init(from decoder: Decoder) throws {
@@ -48,6 +51,7 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
         checkedAt = try container.decodeIfPresent(String.self, forKey: .checkedAt)
         addedToInventoryAt = try container.decodeIfPresent(String.self, forKey: .addedToInventoryAt)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
     }
 
     var amountText: String {
@@ -80,6 +84,7 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
         case checkedAt = "checked_at"
         case addedToInventoryAt = "added_to_inventory_at"
         case createdAt = "created_at"
+        case sortOrder = "sort_order"
     }
 }
 
@@ -98,6 +103,9 @@ protocol ShoppingListRepository {
     func updateItem(id: UUID, name: String, quantity: Double, unit: String, ingredientId: UUID?) async throws
     func updateChecked(id: UUID, isChecked: Bool) async throws
     func deleteItem(id: UUID) async throws
+    func updateSortOrder(orderedIds: [UUID]) async throws
+    func clearCheckedItems() async throws -> Int
+    func uncheckAllItems() async throws -> Int
     func addCheckedItemsToInventory(itemIds: [UUID], defaultLocation: String) async throws -> Int
 }
 
@@ -114,19 +122,26 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
 
     func fetchActiveItems() async throws -> [ShoppingListItem] {
         let uid = try requireUserId()
-        let response = try await client
-            .from("shopping_list_items")
-            .select("id,ingredient_id,name,quantity,unit,source,source_recipe_id,checked_at,added_to_inventory_at,created_at")
-            .eq("user_id", value: uid.uuidString)
-            .order("created_at", ascending: true)
-            .execute()
+        do {
+            let response = try await client
+                .from("shopping_list_items")
+                .select("id,ingredient_id,name,quantity,unit,source,source_recipe_id,checked_at,added_to_inventory_at,created_at,sort_order")
+                .eq("user_id", value: uid.uuidString)
+                .order("sort_order", ascending: true)
+                .order("created_at", ascending: true)
+                .execute()
 
-        let rows: [ShoppingListItem] = try JSONDecoderUtil.decode([ShoppingListItem].self, from: response.data)
-        return rows.filter { $0.addedToInventoryAt == nil }
+            let rows: [ShoppingListItem] = try JSONDecoderUtil.decode([ShoppingListItem].self, from: response.data)
+            return rows.filter { $0.addedToInventoryAt == nil }
+        } catch {
+            guard isMissingSortOrderError(error) else { throw error }
+            return try await fetchLegacyActiveItems(userId: uid)
+        }
     }
 
     func addItem(_ request: ShoppingListInsertRequest) async throws {
         let uid = try requireUserId()
+        let sortOrder = try await nextSortOrder()
         let payload = ShoppingListInsertPayload(
             user_id: uid,
             ingredient_id: request.ingredientId,
@@ -134,13 +149,31 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
             quantity: request.quantity,
             unit: request.unit,
             source: request.source,
-            source_recipe_id: request.sourceRecipeId
+            source_recipe_id: request.sourceRecipeId,
+            sort_order: sortOrder
         )
 
-        _ = try await client
-            .from("shopping_list_items")
-            .insert(payload, returning: .minimal)
-            .execute()
+        do {
+            _ = try await client
+                .from("shopping_list_items")
+                .insert(payload, returning: .minimal)
+                .execute()
+        } catch {
+            guard isMissingSortOrderError(error) else { throw error }
+            let legacyPayload = ShoppingListLegacyInsertPayload(
+                user_id: uid,
+                ingredient_id: request.ingredientId,
+                name: request.name,
+                quantity: request.quantity,
+                unit: request.unit,
+                source: request.source,
+                source_recipe_id: request.sourceRecipeId
+            )
+            _ = try await client
+                .from("shopping_list_items")
+                .insert(legacyPayload, returning: .minimal)
+                .execute()
+        }
     }
 
     func updateItem(id: UUID, name: String, quantity: Double, unit: String, ingredientId: UUID?) async throws {
@@ -182,6 +215,52 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
             .eq("id", value: id.uuidString)
             .eq("user_id", value: uid.uuidString)
             .execute()
+    }
+
+    func updateSortOrder(orderedIds: [UUID]) async throws {
+        let uid = try requireUserId()
+
+        do {
+            for (index, id) in orderedIds.enumerated() {
+                let payload = ShoppingListSortPayload(sort_order: (index + 1) * 1024)
+                _ = try await client
+                    .from("shopping_list_items")
+                    .update(payload)
+                    .eq("id", value: id.uuidString)
+                    .eq("user_id", value: uid.uuidString)
+                    .execute()
+            }
+        } catch {
+            guard isMissingSortOrderError(error) else { throw error }
+        }
+    }
+
+    func clearCheckedItems() async throws -> Int {
+        let uid = try requireUserId()
+        let targets = try await fetchActiveItems().filter(\.isChecked)
+        guard !targets.isEmpty else { return 0 }
+
+        for item in targets {
+            _ = try await client
+                .from("shopping_list_items")
+                .delete()
+                .eq("id", value: item.id.uuidString)
+                .eq("user_id", value: uid.uuidString)
+                .execute()
+        }
+
+        return targets.count
+    }
+
+    func uncheckAllItems() async throws -> Int {
+        let targets = try await fetchActiveItems().filter(\.isChecked)
+        guard !targets.isEmpty else { return 0 }
+
+        for item in targets {
+            try await updateChecked(id: item.id, isChecked: false)
+        }
+
+        return targets.count
     }
 
     func addCheckedItemsToInventory(itemIds: [UUID], defaultLocation: String = "冷蔵") async throws -> Int {
@@ -228,9 +307,46 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
         }
         return uid
     }
+
+    private func nextSortOrder() async throws -> Int {
+        let rows = try await fetchActiveItems()
+        return ((rows.map(\.sortOrder).max() ?? 0) + 1024)
+    }
+
+    private func fetchLegacyActiveItems(userId: UUID) async throws -> [ShoppingListItem] {
+        let response = try await client
+            .from("shopping_list_items")
+            .select("id,ingredient_id,name,quantity,unit,source,source_recipe_id,checked_at,added_to_inventory_at,created_at")
+            .eq("user_id", value: userId.uuidString)
+            .order("created_at", ascending: true)
+            .execute()
+
+        let rows: [ShoppingListItem] = try JSONDecoderUtil.decode([ShoppingListItem].self, from: response.data)
+        return rows.filter { $0.addedToInventoryAt == nil }
+    }
+
+    private func isMissingSortOrderError(_ error: Error) -> Bool {
+        let description = "\(error) \(error.localizedDescription)".lowercased()
+        return description.contains("shopping_list_items.sort_order")
+            || description.contains("sort_order")
+            || description.contains("column")
+                && description.contains("does not exist")
+                && description.contains("shopping_list_items")
+    }
 }
 
 private struct ShoppingListInsertPayload: Encodable {
+    let user_id: UUID
+    let ingredient_id: UUID?
+    let name: String
+    let quantity: Double
+    let unit: String
+    let source: String
+    let source_recipe_id: UUID?
+    let sort_order: Int
+}
+
+private struct ShoppingListLegacyInsertPayload: Encodable {
     let user_id: UUID
     let ingredient_id: UUID?
     let name: String
@@ -262,6 +378,10 @@ private struct ShoppingListCheckedPayload: Encodable {
             try container.encodeNil(forKey: .checked_at)
         }
     }
+}
+
+private struct ShoppingListSortPayload: Encodable {
+    let sort_order: Int
 }
 
 private struct ShoppingListAddedPayload: Encodable {

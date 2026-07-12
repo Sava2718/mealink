@@ -1158,10 +1158,18 @@ private struct ShoppingListView: View {
                     .padding(.vertical, 44)
                     .padding(.horizontal, 22)
                 } else {
+                    todoSummary
                     addCheckedToInventoryButton
-                    shoppingItemsSection(title: "食材", items: foodItems)
-                    if !otherItems.isEmpty {
-                        shoppingItemsSection(title: "その他", items: otherItems)
+                    bulkActionsSection
+                    if !uncheckedFoodItems.isEmpty {
+                        shoppingItemsSection(title: "食材", items: uncheckedFoodItems)
+                    }
+                    if !uncheckedOtherItems.isEmpty {
+                        shoppingItemsSection(title: "その他", items: uncheckedOtherItems)
+                            .padding(.top, uncheckedFoodItems.isEmpty ? 0 : 18)
+                    }
+                    if !checkedItems.isEmpty {
+                        shoppingItemsSection(title: "チェック済み", items: checkedItems)
                             .padding(.top, 18)
                     }
                 }
@@ -1176,8 +1184,8 @@ private struct ShoppingListView: View {
         .sheet(item: $editingItem) { item in
             ShoppingListEditSheet(
                 item: item,
-                onSave: { name, amount, unit in
-                    await updateItem(item, name: name, amount: amount, unit: unit)
+                onSave: { name, amount, unit, ingredientId in
+                    await updateItem(item, name: name, amount: amount, unit: unit, ingredientId: ingredientId)
                 },
                 onDelete: {
                     await deleteItem(item)
@@ -1197,16 +1205,45 @@ private struct ShoppingListView: View {
         }
     }
 
+    private var orderedItems: [ShoppingListItem] {
+        items.sorted { lhs, rhs in
+            if lhs.sortOrder == rhs.sortOrder {
+                return (lhs.createdAt ?? "") < (rhs.createdAt ?? "")
+            }
+            return lhs.sortOrder < rhs.sortOrder
+        }
+    }
+
     private var foodItems: [ShoppingListItem] {
-        items.filter { $0.ingredientId != nil }
+        orderedItems.filter { $0.ingredientId != nil }
     }
 
     private var otherItems: [ShoppingListItem] {
-        items.filter { $0.ingredientId == nil }
+        orderedItems.filter { $0.ingredientId == nil }
+    }
+
+    private var uncheckedFoodItems: [ShoppingListItem] {
+        foodItems.filter { !$0.isChecked }
+    }
+
+    private var uncheckedOtherItems: [ShoppingListItem] {
+        otherItems.filter { !$0.isChecked }
+    }
+
+    private var checkedItems: [ShoppingListItem] {
+        orderedItems.filter(\.isChecked)
     }
 
     private var checkedFoodItems: [ShoppingListItem] {
         foodItems.filter(\.isChecked)
+    }
+
+    private var remainingCount: Int {
+        items.filter { !$0.isChecked }.count
+    }
+
+    private var checkedCount: Int {
+        items.filter(\.isChecked).count
     }
 
     private func shoppingItemsSection(title: String, items sectionItems: [ShoppingListItem]) -> some View {
@@ -1228,7 +1265,11 @@ private struct ShoppingListView: View {
                         item: item,
                         onToggle: { toggleChecked(item) },
                         onEdit: { editingItem = item },
-                        onDelete: { Task { await deleteItem(item) } }
+                        onDelete: { Task { await deleteItem(item) } },
+                        onMoveUp: { Task { await moveItem(item, direction: .up, within: sectionItems) } },
+                        onMoveDown: { Task { await moveItem(item, direction: .down, within: sectionItems) } },
+                        canMoveUp: index > 0,
+                        canMoveDown: index < sectionItems.count - 1
                     )
                 }
             }
@@ -1265,7 +1306,7 @@ private struct ShoppingListView: View {
             Text("買い物リスト")
                 .font(.custom("HiraMinProN-W6", size: 26))
                 .foregroundStyle(Color.ink)
-            Text(items.isEmpty ? "買い足したい食材を追加できます" : "\(items.count) items")
+            Text(items.isEmpty ? "買い足したい食材を追加できます" : "\(remainingCount) remaining · \(checkedCount) checked")
                 .font(.system(size: 12))
                 .foregroundStyle(Color.sub)
         }
@@ -1356,7 +1397,6 @@ private struct ShoppingListView: View {
     }
 
     private var addCheckedToInventoryButton: some View {
-        let checkedCount = items.filter(\.isChecked).count
         let checkedFoodCount = checkedFoodItems.count
         return Button {
             selectedInventoryItemIds = Set(checkedFoodItems.map(\.id))
@@ -1365,7 +1405,7 @@ private struct ShoppingListView: View {
             HStack(spacing: 8) {
                 Image(systemName: "tray.and.arrow.down")
                     .font(.system(size: 14, weight: .medium))
-                Text(checkedCount > 0 ? "チェック済みの食材を在庫に追加" : "買ったものをチェックしてください")
+                Text(checkedFoodCount > 0 ? "チェック済みの食材を在庫に追加" : "買ったものをチェックしてください")
             }
         }
         .buttonStyle(PrimaryButtonStyle())
@@ -1373,6 +1413,40 @@ private struct ShoppingListView: View {
         .opacity(checkedFoodCount > 0 ? 1 : 0.45)
         .padding(.horizontal, 22)
         .padding(.bottom, 12)
+    }
+
+    private var todoSummary: some View {
+        HStack(spacing: 10) {
+            ShoppingListSummaryPill(title: "未完了", value: remainingCount)
+            ShoppingListSummaryPill(title: "チェック済み", value: checkedCount)
+            ShoppingListSummaryPill(title: "在庫対象", value: checkedFoodItems.count)
+        }
+        .padding(.horizontal, 22)
+        .padding(.bottom, 12)
+    }
+
+    private var bulkActionsSection: some View {
+        Group {
+            if checkedCount > 0 {
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await uncheckAllItems() }
+                    } label: {
+                        Label("全解除", systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(ShoppingListCompactButtonStyle())
+
+                    Button(role: .destructive) {
+                        Task { await clearCheckedItems() }
+                    } label: {
+                        Label("チェック済みを削除", systemImage: "trash")
+                    }
+                    .buttonStyle(ShoppingListCompactButtonStyle(color: .clay))
+                }
+                .padding(.horizontal, 22)
+                .padding(.bottom, 18)
+            }
+        }
     }
 
     private func reload() async {
@@ -1471,7 +1545,7 @@ private struct ShoppingListView: View {
         }
     }
 
-    private func updateItem(_ item: ShoppingListItem, name: String, amount: Double, unit: String) async {
+    private func updateItem(_ item: ShoppingListItem, name: String, amount: Double, unit: String, ingredientId: UUID?) async {
         guard let repository else { return }
         isLoading = true
         errorMessage = nil
@@ -1483,9 +1557,72 @@ private struct ShoppingListView: View {
                 name: name,
                 quantity: amount,
                 unit: unit,
-                ingredientId: item.ingredientId
+                ingredientId: ingredientId
             )
             successMessage = "買い物リストを更新しました"
+            await reload()
+            try? await Task.sleep(for: .seconds(2))
+            successMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func moveItem(_ item: ShoppingListItem, direction: ShoppingListMoveDirection, within sectionItems: [ShoppingListItem]) async {
+        guard let repository else { return }
+        guard let sectionIndex = sectionItems.firstIndex(where: { $0.id == item.id }) else { return }
+        let targetIndex = direction == .up ? sectionIndex - 1 : sectionIndex + 1
+        guard sectionItems.indices.contains(targetIndex) else { return }
+
+        let target = sectionItems[targetIndex]
+        var nextItems = orderedItems
+        guard
+            let currentGlobalIndex = nextItems.firstIndex(where: { $0.id == item.id }),
+            let targetGlobalIndex = nextItems.firstIndex(where: { $0.id == target.id })
+        else { return }
+
+        nextItems.swapAt(currentGlobalIndex, targetGlobalIndex)
+        let orderedIds = nextItems.map(\.id)
+        items = nextItems.enumerated().map { index, item in
+            var next = item
+            next.sortOrder = (index + 1) * 1024
+            return next
+        }
+
+        do {
+            try await repository.updateSortOrder(orderedIds: orderedIds)
+            await reload()
+        } catch {
+            await MainActor.run { errorMessage = error.localizedDescription }
+        }
+    }
+
+    private func clearCheckedItems() async {
+        guard let repository else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            let count = try await repository.clearCheckedItems()
+            successMessage = count > 0 ? "\(count)件のチェック済み項目を削除しました" : "削除する項目がありません"
+            await reload()
+            try? await Task.sleep(for: .seconds(2))
+            successMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func uncheckAllItems() async {
+        guard let repository else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            let count = try await repository.uncheckAllItems()
+            successMessage = count > 0 ? "\(count)件のチェックを解除しました" : "解除する項目がありません"
             await reload()
             try? await Task.sleep(for: .seconds(2))
             successMessage = nil
@@ -1536,6 +1673,10 @@ private struct ShoppingListRow: View {
     let onToggle: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
+    let canMoveUp: Bool
+    let canMoveDown: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -1575,9 +1716,15 @@ private struct ShoppingListRow: View {
             Text("\(item.amountText)\(item.unit)")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(item.isChecked ? Color.muted : Color.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
             Menu {
                 Button("編集", action: onEdit)
+                Button("上へ移動", action: onMoveUp)
+                    .disabled(!canMoveUp)
+                Button("下へ移動", action: onMoveDown)
+                    .disabled(!canMoveDown)
                 Button("削除", role: .destructive, action: onDelete)
             } label: {
                 Image(systemName: "ellipsis")
@@ -1590,20 +1737,70 @@ private struct ShoppingListRow: View {
     }
 }
 
+private enum ShoppingListMoveDirection {
+    case up
+    case down
+}
+
+private struct ShoppingListSummaryPill: View {
+    let title: String
+    let value: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(Typography.caption)
+                .foregroundStyle(Color.sub)
+            Text("\(value)")
+                .font(Typography.captionSemibold)
+                .foregroundStyle(Color.ink)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 9)
+        .overlay(
+            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                .stroke(Color.hairlineStrong, lineWidth: 0.5)
+        )
+    }
+}
+
+private struct ShoppingListCompactButtonStyle: ButtonStyle {
+    var color: Color = .ink
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Typography.captionSemibold)
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .overlay(
+                RoundedRectangle(cornerRadius: CornerRadius.v2)
+                    .stroke(color.opacity(0.65), lineWidth: 0.5)
+            )
+            .opacity(configuration.isPressed ? 0.65 : 1)
+    }
+}
+
 private struct ShoppingListEditSheet: View {
     let item: ShoppingListItem
-    let onSave: (String, Double, String) async -> Void
+    let onSave: (String, Double, String, UUID?) async -> Void
     let onDelete: () async -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var quantity: String
     @State private var unit: String
+    @State private var linkedIngredientId: UUID?
+    @State private var suggestions: [IngredientSuggestion] = []
+    @State private var searchTask: Task<Void, Never>?
+    @State private var suppressNameSearch = false
     @State private var isSubmitting = false
+    @State private var errorMessage: String?
+    private let inventoryRepository = SupabaseInventoryRepository()
 
     init(
         item: ShoppingListItem,
-        onSave: @escaping (String, Double, String) async -> Void,
+        onSave: @escaping (String, Double, String, UUID?) async -> Void,
         onDelete: @escaping () async -> Void
     ) {
         self.item = item
@@ -1612,15 +1809,19 @@ private struct ShoppingListEditSheet: View {
         _name = State(initialValue: item.name)
         _quantity = State(initialValue: item.amountText)
         _unit = State(initialValue: item.unit)
+        _linkedIngredientId = State(initialValue: item.ingredientId)
     }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 18) {
-                EyebrowText(text: item.ingredientId == nil ? "Other item" : "Food item")
+                EyebrowText(text: linkedIngredientId == nil ? "Other item" : "Food item")
                 TextField("名前", text: $name)
                     .font(Typography.bodySerif)
                     .textFieldStyle(.plain)
+                    .onChange(of: name) { _, newValue in
+                        onNameChanged(newValue)
+                    }
                     .padding(.bottom, 8)
                     .overlay(alignment: .bottom) {
                         Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
@@ -1641,6 +1842,69 @@ private struct ShoppingListEditSheet: View {
                         .overlay(alignment: .bottom) {
                             Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
                         }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 14) {
+                        Image(systemName: linkedIngredientId == nil ? "text.cursor" : "carrot")
+                            .font(.system(size: 18, weight: .light))
+                            .foregroundStyle(Color.ink)
+                            .frame(width: 24)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(linkedIngredientId == nil ? "その他として保存" : "食材として保存")
+                                .font(.custom("HiraMinProN-W3", size: 15))
+                                .foregroundStyle(Color.ink)
+                            EyebrowText(text: linkedIngredientId == nil ? "在庫追加対象外" : "チェック後に在庫へ追加できます")
+                        }
+                    }
+
+                    if linkedIngredientId != nil {
+                        Button("その他に戻す") {
+                            linkedIngredientId = nil
+                            suggestions = []
+                        }
+                        .buttonStyle(LinkButtonStyle())
+                    } else {
+                        Button {
+                            Task { await createAndLinkIngredient() }
+                        } label: {
+                            Label("食材として登録して紐づけ", systemImage: "plus.circle")
+                        }
+                        .buttonStyle(LinkButtonStyle())
+                        .disabled(isSubmitting || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                .padding(.vertical, 12)
+                .overlay(alignment: .top) { HairlineView() }
+                .overlay(alignment: .bottom) { HairlineView() }
+
+                if !suggestions.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(suggestions.prefix(4)) { suggestion in
+                            Button {
+                                selectSuggestion(suggestion)
+                            } label: {
+                                HStack {
+                                    Text(suggestion.name)
+                                        .font(Typography.bodySerifSm)
+                                        .foregroundStyle(Color.ink)
+                                    Spacer()
+                                    Text(suggestion.unit ?? "")
+                                        .font(Typography.caption)
+                                        .foregroundStyle(Color.muted)
+                                }
+                                .padding(.vertical, 10)
+                            }
+                            .buttonStyle(.plain)
+                            HairlineView()
+                        }
+                    }
+                }
+
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(Typography.caption)
+                        .foregroundStyle(Color.clay)
                 }
 
                 Button(role: .destructive) {
@@ -1675,7 +1939,8 @@ private struct ShoppingListEditSheet: View {
                             await onSave(
                                 name.trimmingCharacters(in: .whitespacesAndNewlines),
                                 max(amount, 0.01),
-                                unit.trimmingCharacters(in: .whitespacesAndNewlines)
+                                unit.trimmingCharacters(in: .whitespacesAndNewlines),
+                                linkedIngredientId
                             )
                             isSubmitting = false
                             dismiss()
@@ -1685,7 +1950,63 @@ private struct ShoppingListEditSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
+    }
+
+    private func onNameChanged(_ text: String) {
+        if suppressNameSearch {
+            suppressNameSearch = false
+            return
+        }
+        linkedIngredientId = nil
+        errorMessage = nil
+        guard let inventoryRepository else { return }
+        let keyword = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchTask?.cancel()
+        guard !keyword.isEmpty else {
+            suggestions = []
+            return
+        }
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            do {
+                let results = try await inventoryRepository.searchIngredients(keyword: keyword)
+                await MainActor.run { suggestions = results }
+            } catch {
+                await MainActor.run { errorMessage = error.localizedDescription }
+            }
+        }
+    }
+
+    private func selectSuggestion(_ suggestion: IngredientSuggestion) {
+        searchTask?.cancel()
+        suppressNameSearch = true
+        name = suggestion.name
+        unit = suggestion.unit ?? unit
+        linkedIngredientId = suggestion.id
+        suggestions = []
+    }
+
+    private func createAndLinkIngredient() async {
+        guard let inventoryRepository else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        isSubmitting = true
+        errorMessage = nil
+        defer { isSubmitting = false }
+
+        do {
+            let suggestion = try await inventoryRepository.insertUserIngredient(name: trimmed)
+            suppressNameSearch = true
+            name = suggestion.name
+            unit = suggestion.unit ?? unit
+            linkedIngredientId = suggestion.id
+            suggestions = []
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 
