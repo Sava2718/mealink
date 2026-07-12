@@ -65,14 +65,13 @@ struct InventoryView: View {
                                     .font(.system(size: 10))
                                     .foregroundStyle(isActive ? Color.sub : Color.muted)
                             }
-                            .padding(.vertical, 12)
-                            .padding(.trailing, 22)
+                            .padding(.vertical, 14)
                             .overlay(alignment: .bottom) {
                                 Rectangle()
                                     .fill(isActive ? Color.ink : Color.clear)
                                     .frame(height: 1.5)
-                                    .offset(y: 0.5)
                             }
+                            .padding(.trailing, 28)
                         }
                         .buttonStyle(.plain)
                     }
@@ -96,14 +95,13 @@ struct InventoryView: View {
                                         .font(.system(size: 10))
                                         .foregroundStyle(isActive ? Color.sub : Color.muted)
                                 }
-                                .padding(.vertical, 12)
-                                .padding(.trailing, 22)
+                                .padding(.vertical, 14)
                                 .overlay(alignment: .bottom) {
                                     Rectangle()
                                         .fill(isActive ? Color.ink : Color.clear)
                                         .frame(height: 1.5)
-                                        .offset(y: 0.5)
                                 }
+                                .padding(.trailing, 28)
                             }
                             .buttonStyle(.plain)
                         }

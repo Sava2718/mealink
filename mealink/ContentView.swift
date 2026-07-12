@@ -2159,14 +2159,13 @@ private struct AddRecipeView: View {
                                 Text(cat)
                                     .font(.system(size: 13, weight: isActive ? .semibold : .regular))
                                     .foregroundStyle(isActive ? Color.ink : Color.muted)
-                                    .padding(.vertical, 12)
-                                    .padding(.trailing, 18)
+                                    .padding(.vertical, 14)
                                     .overlay(alignment: .bottom) {
                                         Rectangle()
                                             .fill(isActive ? Color.ink : Color.clear)
                                             .frame(height: 1.5)
-                                            .offset(y: 0.5)
                                     }
+                                    .padding(.trailing, 24)
                             }
                             .buttonStyle(.plain)
                         }
