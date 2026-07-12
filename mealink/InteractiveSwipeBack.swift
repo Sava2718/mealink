@@ -8,10 +8,13 @@ struct InteractiveSwipeBackModifier: ViewModifier {
     var edgeWidth: CGFloat = UIScreen.main.bounds.width / 2
     var thresholdRatio: CGFloat = 0.40
     var isEnabled: Bool = true
+    var onDismiss: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var dragOffset: CGFloat = 0
     @State private var screenWidth: CGFloat = UIScreen.main.bounds.width
+    // dismiss開始後にジェスチャーを無効化してpop遷移中の再発火を防ぐ
+    @State private var isDismissing = false
 
     func body(content: Content) -> some View {
         ZStack {
@@ -43,16 +46,29 @@ struct InteractiveSwipeBackModifier: ViewModifier {
         )
         .background(
             SwipeBackDetector(
-                isEnabled: isEnabled,
+                isEnabled: isEnabled && !isDismissing,
                 edgeWidth: edgeWidth,
                 onChanged: { tx in dragOffset = tx },
                 onEnded: { tx, vx in
                     let threshold = screenWidth * thresholdRatio
                     if tx >= threshold || vx > 600 {
+                        // ジェスチャーを即無効化（popアニメーション中の再トリガー防止）
+                        isDismissing = true
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                             dragOffset = screenWidth
                         } completion: {
-                            dismiss()
+                            // disablesAnimations=true でSwiftUIにアニメーション無しのpopを指示する。
+                            // これによりNavigationStackのデフォルトpopアニメーションが抑制され
+                            // 独自アニメーション後に再度スワイプされる二重アニメーションを防ぐ。
+                            var t = Transaction()
+                            t.disablesAnimations = true
+                            withTransaction(t) {
+                                if let onDismiss {
+                                    onDismiss()
+                                } else {
+                                    dismiss()
+                                }
+                            }
                         }
                     } else {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
@@ -129,6 +145,8 @@ private struct SwipeBackDetector: UIViewRepresentable {
         private var onEnded: ((CGFloat, CGFloat) -> Void)?
         private var onCancelled: (() -> Void)?
         private var isDragging = false
+        private weak var navigationController: UINavigationController?
+        private var previousInteractivePopEnabled: Bool?
 
         lazy var pan: UIPanGestureRecognizer = {
             let g = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
@@ -154,20 +172,58 @@ private struct SwipeBackDetector: UIViewRepresentable {
         }
 
         func installIfNeeded(relativeTo anchorView: UIView) {
-            guard pan.view == nil else { return }
+            guard pan.view == nil else {
+                disableNativeInteractivePop(from: anchorView)
+                return
+            }
             var candidate: UIView? = anchorView.superview
             while let view = candidate {
                 if view.next is UIViewController {
                     view.addGestureRecognizer(pan)
+                    disableNativeInteractivePop(from: view)
                     return
                 }
                 candidate = view.superview
             }
             anchorView.window?.addGestureRecognizer(pan)
+            disableNativeInteractivePop(from: anchorView)
         }
 
         func removeGesture() {
+            restoreNativeInteractivePop()
             pan.view?.removeGestureRecognizer(pan)
+        }
+
+        deinit {
+            removeGesture()
+        }
+
+        private func disableNativeInteractivePop(from view: UIView) {
+            guard navigationController == nil else { return }
+            guard let nav = enclosingViewController(from: view)?.navigationController else { return }
+            navigationController = nav
+            previousInteractivePopEnabled = nav.interactivePopGestureRecognizer?.isEnabled
+            nav.interactivePopGestureRecognizer?.isEnabled = false
+        }
+
+        private func restoreNativeInteractivePop() {
+            guard let nav = navigationController else { return }
+            if let previousInteractivePopEnabled {
+                nav.interactivePopGestureRecognizer?.isEnabled = previousInteractivePopEnabled
+            }
+            navigationController = nil
+            previousInteractivePopEnabled = nil
+        }
+
+        private func enclosingViewController(from view: UIView) -> UIViewController? {
+            var responder: UIResponder? = view
+            while let current = responder {
+                if let viewController = current as? UIViewController {
+                    return viewController
+                }
+                responder = current.next
+            }
+            return nil
         }
 
         @objc func handlePan(_ g: UIPanGestureRecognizer) {
@@ -200,9 +256,13 @@ private struct SwipeBackDetector: UIViewRepresentable {
             return abs(vel.x) > abs(vel.y) * 1.5
         }
 
+        // ネイティブ pop（UIScreenEdgePanGestureRecognizer）とは同時認識しない。
+        // 同時認識すると独自アニメーション + ネイティブ pop が二重発火する。
+        // ScrollView などとは引き続き同時認識を許可する。
         func gestureRecognizer(_ g: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            true
+            if other is UIScreenEdgePanGestureRecognizer { return false }
+            return true
         }
     }
 }
@@ -214,13 +274,15 @@ extension View {
         prevSnapshot: UIImage? = nil,
         edgeWidth: CGFloat = UIScreen.main.bounds.width / 2,
         thresholdRatio: CGFloat = 0.40,
-        isEnabled: Bool = true
+        isEnabled: Bool = true,
+        onDismiss: (() -> Void)? = nil
     ) -> some View {
         modifier(InteractiveSwipeBackModifier(
             prevSnapshot: prevSnapshot,
             edgeWidth: edgeWidth,
             thresholdRatio: thresholdRatio,
-            isEnabled: isEnabled
+            isEnabled: isEnabled,
+            onDismiss: onDismiss
         ))
     }
 }

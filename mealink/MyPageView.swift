@@ -25,56 +25,67 @@ struct MyPageView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if viewModel.showAuth {
-                    AuthView()
-                } else {
-                    MyPageContent(
-                        viewModel: viewModel,
-                        showSettings: $showSettings,
-                        showCalendar: $showCalendar,
-                        showFavorites: $showFavorites,
-                        showLeftovers: $showLeftovers,
-                        showMyRecipes: $showMyRecipes,
-                        showSwipeTest: $showSwipeTest,
-                        swipeTestSnapshot: $swipeTestSnapshot
+        ZStack {
+            NavigationStack {
+                Group {
+                    if viewModel.showAuth {
+                        AuthView()
+                    } else {
+                        MyPageContent(
+                            viewModel: viewModel,
+                            showSettings: $showSettings,
+                            showCalendar: $showCalendar,
+                            showFavorites: $showFavorites,
+                            showLeftovers: $showLeftovers,
+                            showMyRecipes: $showMyRecipes,
+                            showSwipeTest: $showSwipeTest,
+                            swipeTestSnapshot: $swipeTestSnapshot
+                        )
+                    }
+                }
+                .navigationDestination(isPresented: $showSettings) {
+                    MyPageSettingsView(viewModel: viewModel)
+                }
+                .navigationDestination(isPresented: $showCalendar) {
+                    CalendarView()
+                }
+                .navigationDestination(isPresented: $showFavorites) {
+                    FavoritesView(
+                        dataProvider: dataProvider,
+                        popToRootID: 0,
+                        showsBackButton: true,
+                        onBack: { showFavorites = false }
                     )
                 }
+                .navigationDestination(isPresented: $showLeftovers) {
+                    LeftoverStockView()
+                }
+                .navigationDestination(isPresented: $showMyRecipes) {
+                    MyRecipesView()
+                }
+                .task { await viewModel.refresh() }
+                .onChange(of: popToRootID) { _, _ in
+                    showSettings = false
+                    showCalendar = false
+                    showFavorites = false
+                    showLeftovers = false
+                    showMyRecipes = false
+                    showSwipeTest = false
+                }
             }
-            .navigationDestination(isPresented: $showSettings) {
-                MyPageSettingsView(viewModel: viewModel)
-            }
-            .navigationDestination(isPresented: $showCalendar) {
-                CalendarView()
-            }
-            .navigationDestination(isPresented: $showFavorites) {
-                FavoritesView(
-                    dataProvider: dataProvider,
-                    popToRootID: 0,
-                    showsBackButton: true,
-                    onBack: { showFavorites = false }
+
+            if showSwipeTest {
+                SwipeTestView(
+                    prevSnapshot: swipeTestSnapshot,
+                    onClose: closeSwipeTest
                 )
-            }
-            .navigationDestination(isPresented: $showLeftovers) {
-                LeftoverStockView()
-            }
-            .navigationDestination(isPresented: $showMyRecipes) {
-                MyRecipesView()
-            }
-            .navigationDestination(isPresented: $showSwipeTest) {
-                SwipeTestView(prevSnapshot: swipeTestSnapshot)
-            }
-            .task { await viewModel.refresh() }
-            .onChange(of: popToRootID) { _, _ in
-                showSettings = false
-                showCalendar = false
-                showFavorites = false
-                showLeftovers = false
-                showMyRecipes = false
-                showSwipeTest = false
+                .zIndex(1)
             }
         }
+    }
+
+    private func closeSwipeTest() {
+        showSwipeTest = false
     }
 }
 
@@ -757,7 +768,7 @@ final class MyPageViewModel: ObservableObject {
 
 private struct SwipeTestView: View {
     let prevSnapshot: UIImage?
-    @Environment(\.dismiss) private var dismiss
+    let onClose: () -> Void
 
     var body: some View {
         ScrollView {
@@ -765,7 +776,7 @@ private struct SwipeTestView: View {
 
                 // ── Header ────────────────────────────────────────
                 HStack {
-                    Button { dismiss() } label: {
+                    Button(action: onClose) {
                         RoundedRectangle(cornerRadius: CornerRadius.v2)
                             .stroke(Color.hairlineStrong, lineWidth: 0.5)
                             .frame(width: 32, height: 32)
@@ -851,7 +862,7 @@ private struct SwipeTestView: View {
         .background(Color.bg)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
-        .interactiveSwipeBack(prevSnapshot: prevSnapshot)
+        .interactiveSwipeBack(prevSnapshot: prevSnapshot, onDismiss: onClose)
     }
 
     private let checkItems = [
