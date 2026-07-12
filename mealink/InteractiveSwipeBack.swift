@@ -234,6 +234,11 @@ private struct SwipeBackDetector: UIViewRepresentable {
             case .began:
                 let startX = g.location(in: g.view).x - tx
                 isDragging = startX <= edgeWidth
+                if isDragging {
+                    // スワイプ確定時にビュー階層内の ScrollView を強制キャンセルして縦スクロールを止める。
+                    // isEnabled の false→true トグルで進行中のジェスチャーを .cancelled に遷移させる。
+                    cancelScrollGestures(in: g.view)
+                }
             case .changed:
                 guard isDragging else { return }
                 onChanged?(max(0, tx))
@@ -247,6 +252,15 @@ private struct SwipeBackDetector: UIViewRepresentable {
                     onCancelled?()
                 }
             }
+        }
+
+        private func cancelScrollGestures(in view: UIView?) {
+            guard let view else { return }
+            if let sv = view as? UIScrollView {
+                sv.panGestureRecognizer.isEnabled = false
+                sv.panGestureRecognizer.isEnabled = true
+            }
+            view.subviews.forEach { cancelScrollGestures(in: $0) }
         }
 
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
