@@ -11,7 +11,15 @@
       "Bash(xcrun simctl *)",
       "Bash(find /Users/nawatamiki -name \"*design_handoff*\" -o -name \"*design handoff*\" 2>/dev/null | head -20)",
       "Read(//Users/nawatamiki/**)",
-      "WebSearch"
+      "WebSearch",
+      "Bash(supabase --version)",
+      "mcp__claude_ai_Supabase__list_migrations",
+      "mcp__claude_ai_Supabase__list_edge_functions",
+      "Bash(pg_dump --version)",
+      "Bash(python3 -c \"print\\(open\\('/Users/nawatamiki/.claude/projects/-Users-nawatamiki-mealink/20e48e88-d9d4-4e29-b9b7-c1665c439d94/tool-results/mcp-claude_ai_Supabase-execute_sql-1783884992605.txt'\\).read\\(\\)[0:80000]\\)\")",
+      "Bash(python3 -c \"print\\(open\\('/Users/nawatamiki/.claude/projects/-Users-nawatamiki-mealink/20e48e88-d9d4-4e29-b9b7-c1665c439d94/tool-results/mcp-claude_ai_Supabase-execute_sql-1783884996183.txt'\\).read\\(\\)[0:80000]\\)\")",
+      "Bash(python3 -c ' *)",
+      "Bash(python3)"
     ]
   }
 }
