@@ -29,13 +29,7 @@ struct FavoritesView: View {
                     // ── Header ────────────────────────────────────────
                     HStack(alignment: .center, spacing: 14) {
                         if showsBackButton {
-                            Button {
-                                if let onBack {
-                                    onBack()
-                                } else {
-                                    dismiss()
-                                }
-                            } label: {
+                            Button(action: close) {
                                 RoundedRectangle(cornerRadius: CornerRadius.v2)
                                     .stroke(Color.hairlineStrong, lineWidth: 0.5)
                                     .frame(width: 34, height: 34)
@@ -131,7 +125,15 @@ struct FavoritesView: View {
                 navigationPath = NavigationPath()
             }
         }
-        .interactiveSwipeBack(isEnabled: navigationPath.isEmpty)
+        .interactiveSwipeBack(isEnabled: navigationPath.isEmpty, onDismiss: close)
+    }
+
+    private func close() {
+        if let onBack {
+            onBack()
+        } else {
+            dismiss()
+        }
     }
 
     // MARK: - Data

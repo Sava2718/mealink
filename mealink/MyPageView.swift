@@ -44,23 +44,6 @@ struct MyPageView: View {
                 .navigationDestination(isPresented: $showSettings) {
                     MyPageSettingsView(viewModel: viewModel)
                 }
-                .navigationDestination(isPresented: $showCalendar) {
-                    CalendarView()
-                }
-                .navigationDestination(isPresented: $showFavorites) {
-                    FavoritesView(
-                        dataProvider: dataProvider,
-                        popToRootID: 0,
-                        showsBackButton: true,
-                        onBack: { showFavorites = false }
-                    )
-                }
-                .navigationDestination(isPresented: $showLeftovers) {
-                    LeftoverStockView()
-                }
-                .navigationDestination(isPresented: $showMyRecipes) {
-                    MyRecipesView()
-                }
                 .task { await viewModel.refresh() }
                 .onChange(of: popToRootID) { _, _ in
                     showSettings = false
@@ -70,6 +53,31 @@ struct MyPageView: View {
                     showMyRecipes = false
                     showSwipeTest = false
                 }
+            }
+
+            if showLeftovers {
+                LeftoverStockView(onBack: closeLeftovers)
+                .zIndex(1)
+            }
+
+            if showMyRecipes {
+                MyRecipesView(onBack: closeMyRecipes)
+                .zIndex(1)
+            }
+
+            if showFavorites {
+                FavoritesView(
+                    dataProvider: dataProvider,
+                    popToRootID: 0,
+                    showsBackButton: true,
+                    onBack: closeFavorites
+                )
+                .zIndex(1)
+            }
+
+            if showCalendar {
+                CalendarView(onBack: closeCalendar, embedsInNavigationStack: true)
+                .zIndex(1)
             }
 
             if showSwipeTest {
@@ -83,6 +91,22 @@ struct MyPageView: View {
 
     private func closeSwipeTest() {
         showSwipeTest = false
+    }
+
+    private func closeLeftovers() {
+        showLeftovers = false
+    }
+
+    private func closeMyRecipes() {
+        showMyRecipes = false
+    }
+
+    private func closeFavorites() {
+        showFavorites = false
+    }
+
+    private func closeCalendar() {
+        showCalendar = false
     }
 }
 

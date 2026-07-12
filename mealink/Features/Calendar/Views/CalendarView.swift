@@ -8,14 +8,30 @@
 import SwiftUI
 
 struct CalendarView: View {
+    var onBack: (() -> Void)?
+    var embedsInNavigationStack = false
+
     @StateObject private var viewModel = CalendarViewModel()
     @Environment(\.dismiss) private var dismiss
 
+    @ViewBuilder
     var body: some View {
+        if embedsInNavigationStack {
+            NavigationStack {
+                content
+            }
+            .interactiveSwipeBack(isEnabled: viewModel.selectedDateItem == nil, onDismiss: close)
+        } else {
+            content
+                .interactiveSwipeBack(isEnabled: viewModel.selectedDateItem == nil, onDismiss: close)
+        }
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
                 HStack {
-                    Button { dismiss() } label: {
+                    Button(action: close) {
                         RoundedRectangle(cornerRadius: CornerRadius.v2)
                             .stroke(Color.hairlineStrong, lineWidth: 0.5)
                             .frame(width: 32, height: 32)
@@ -150,6 +166,14 @@ struct CalendarView: View {
             if let dateItem = viewModel.selectedDateItem {
                 MealRecordDetailView(date: dateItem.dateString)
             }
+        }
+    }
+
+    private func close() {
+        if let onBack {
+            onBack()
+        } else {
+            dismiss()
         }
     }
 

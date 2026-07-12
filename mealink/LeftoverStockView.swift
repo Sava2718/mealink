@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct LeftoverStockView: View {
+    var onBack: (() -> Void)?
+
     @Environment(\.dismiss) private var dismiss
     @AppStorage(AppSettings.leftoverDefaultDaysKey) private var leftoverDefaultDays = AppSettings.defaultLeftoverDays
 
@@ -59,6 +61,7 @@ struct LeftoverStockView: View {
         .background(Color.bg)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
+        .interactiveSwipeBack(onDismiss: close)
         .task { await load() }
         .sheet(item: $consumeTarget) { item in
             LeftoverConsumeSheet(
@@ -79,7 +82,7 @@ struct LeftoverStockView: View {
 
     private var header: some View {
         HStack {
-            Button { dismiss() } label: {
+            Button(action: close) {
                 RoundedRectangle(cornerRadius: CornerRadius.v2)
                     .stroke(Color.hairlineStrong, lineWidth: 0.5)
                     .frame(width: 32, height: 32)
@@ -98,6 +101,14 @@ struct LeftoverStockView: View {
         .padding(.horizontal, 22)
         .padding(.top, 14)
         .padding(.bottom, 4)
+    }
+
+    private func close() {
+        if let onBack {
+            onBack()
+        } else {
+            dismiss()
+        }
     }
 
     private var titleSection: some View {

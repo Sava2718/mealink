@@ -2,6 +2,8 @@ import SwiftUI
 import Combine
 
 struct MyRecipesView: View {
+    var onBack: (() -> Void)?
+
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = MyRecipesViewModel()
     @State private var selectedMode: Mode = .recipes
@@ -15,6 +17,21 @@ struct MyRecipesView: View {
     }
 
     var body: some View {
+        NavigationStack {
+            content
+        }
+        .interactiveSwipeBack(isEnabled: selectedRecipe == nil, onDismiss: close)
+        .sheet(item: $viewModel.selectedDateItem) { dateItem in
+            CookingHistoryDateSheet(
+                dateString: dateItem.dateString,
+                events: viewModel.events(for: dateItem.dateString)
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -55,19 +72,11 @@ struct MyRecipesView: View {
                 MyRecipeSourceMissingView()
             }
         }
-        .sheet(item: $viewModel.selectedDateItem) { dateItem in
-            CookingHistoryDateSheet(
-                dateString: dateItem.dateString,
-                events: viewModel.events(for: dateItem.dateString)
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
     }
 
     private var header: some View {
         HStack {
-            Button { dismiss() } label: {
+            Button(action: close) {
                 RoundedRectangle(cornerRadius: CornerRadius.v2)
                     .stroke(Color.hairlineStrong, lineWidth: 0.5)
                     .frame(width: 34, height: 34)
@@ -85,6 +94,14 @@ struct MyRecipesView: View {
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 14)
+    }
+
+    private func close() {
+        if let onBack {
+            onBack()
+        } else {
+            dismiss()
+        }
     }
 
     private var titleSection: some View {
