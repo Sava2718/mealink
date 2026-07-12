@@ -4,6 +4,7 @@ import UIKit
 // MARK: - Interactive Swipe Back
 
 struct InteractiveSwipeBackModifier: ViewModifier {
+    var prevSnapshot: UIImage? = nil
     var edgeWidth: CGFloat = UIScreen.main.bounds.width / 2
     var thresholdRatio: CGFloat = 0.40
     var isEnabled: Bool = true
@@ -13,45 +14,64 @@ struct InteractiveSwipeBackModifier: ViewModifier {
     @State private var screenWidth: CGFloat = UIScreen.main.bounds.width
 
     func body(content: Content) -> some View {
-        content
-            .offset(x: dragOffset)
-            .background(
-                GeometryReader { geo in
-                    Color.clear.onAppear { screenWidth = geo.size.width }
-                }
-            )
-            .background(
-                SwipeBackDetector(
-                    isEnabled: isEnabled,
-                    edgeWidth: edgeWidth,
-                    onChanged: { tx in dragOffset = tx },
-                    onEnded: { tx, vx in
-                        let threshold = screenWidth * thresholdRatio
-                        if tx >= threshold || vx > 600 {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                dragOffset = screenWidth
-                            } completion: {
-                                dismiss()
-                            }
-                        } else {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                dragOffset = 0
-                            }
+        ZStack {
+            // 前の画面：スワイプ量の 1/4 速度でスライドイン
+            if dragOffset > 0, let snapshot = prevSnapshot {
+                Image(uiImage: snapshot)
+                    .resizable()
+                    .frame(width: screenWidth, height: UIScreen.main.bounds.height)
+                    .offset(x: (dragOffset - screenWidth) / 4)
+                    .overlay(
+                        Color.black.opacity(0.2 * max(0, 1.0 - dragOffset / max(1, screenWidth)))
+                    )
+                    .allowsHitTesting(false)
+            }
+
+            // 現在の画面
+            content
+                .offset(x: dragOffset)
+                .shadow(
+                    color: dragOffset > 0 ? Color.black.opacity(0.25) : .clear,
+                    radius: 10, x: -3, y: 0
+                )
+        }
+        .clipped()
+        .background(
+            GeometryReader { geo in
+                Color.clear.onAppear { screenWidth = geo.size.width }
+            }
+        )
+        .background(
+            SwipeBackDetector(
+                isEnabled: isEnabled,
+                edgeWidth: edgeWidth,
+                onChanged: { tx in dragOffset = tx },
+                onEnded: { tx, vx in
+                    let threshold = screenWidth * thresholdRatio
+                    if tx >= threshold || vx > 600 {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            dragOffset = screenWidth
+                        } completion: {
+                            dismiss()
                         }
-                    },
-                    onCancelled: {
+                    } else {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                             dragOffset = 0
                         }
                     }
-                )
+                },
+                onCancelled: {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        dragOffset = 0
+                    }
+                }
             )
+        )
     }
 }
 
 // MARK: - Swipe Anchor View
 
-// タッチを横取りせず、ウィンドウに追加されたタイミングをフックするだけのビュー
 private final class SwipeAnchorView: UIView {
     var onWindow: (() -> Void)?
 
@@ -61,7 +81,6 @@ private final class SwipeAnchorView: UIView {
         onWindow?()
     }
 
-    // タッチをすべてパス → ScrollView が正常にタッチを受け取る
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
 }
 
@@ -92,7 +111,6 @@ private struct SwipeBackDetector: UIViewRepresentable {
             onEnded: onEnded,
             onCancelled: onCancelled
         )
-        // ウィンドウに入っていれば即時インストール試行（再表示時の保険）
         if uiView.window != nil {
             context.coordinator.installIfNeeded(relativeTo: uiView)
         }
@@ -135,7 +153,6 @@ private struct SwipeBackDetector: UIViewRepresentable {
             pan.isEnabled = isEnabled
         }
 
-        // UIViewController の root view を探してジェスチャーを1回だけ追加する
         func installIfNeeded(relativeTo anchorView: UIView) {
             guard pan.view == nil else { return }
             var candidate: UIView? = anchorView.superview
@@ -176,7 +193,6 @@ private struct SwipeBackDetector: UIViewRepresentable {
             }
         }
 
-        // 右方向 + 水平優勢 のみジェスチャーを開始
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard isEnabled, let pan = g as? UIPanGestureRecognizer else { return false }
             let vel = pan.velocity(in: pan.view)
@@ -184,7 +200,6 @@ private struct SwipeBackDetector: UIViewRepresentable {
             return abs(vel.x) > abs(vel.y) * 1.5
         }
 
-        // ScrollView など他のジェスチャーと同時認識を許可
         func gestureRecognizer(_ g: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             true
@@ -196,11 +211,13 @@ private struct SwipeBackDetector: UIViewRepresentable {
 
 extension View {
     func interactiveSwipeBack(
+        prevSnapshot: UIImage? = nil,
         edgeWidth: CGFloat = UIScreen.main.bounds.width / 2,
         thresholdRatio: CGFloat = 0.40,
         isEnabled: Bool = true
     ) -> some View {
         modifier(InteractiveSwipeBackModifier(
+            prevSnapshot: prevSnapshot,
             edgeWidth: edgeWidth,
             thresholdRatio: thresholdRatio,
             isEnabled: isEnabled
