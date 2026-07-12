@@ -131,6 +131,7 @@ struct FavoritesView: View {
                 navigationPath = NavigationPath()
             }
         }
+        .interactiveSwipeBack(isEnabled: navigationPath.isEmpty)
     }
 
     // MARK: - Data

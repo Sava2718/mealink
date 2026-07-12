@@ -104,7 +104,7 @@ final class MyRecipeRepository {
             user_id: uid,
             source_recipe_id: recipe.id,
             title: recipe.name,
-            servings: Double(recipe.servings ?? 2),
+            servings: Double(recipe.servings ?? AppSettings.currentDefaultServings),
             ingredients: rows,
             notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "材料を編集して保存"
         )

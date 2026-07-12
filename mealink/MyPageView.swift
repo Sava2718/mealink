@@ -16,6 +16,7 @@ struct MyPageView: View {
     @State private var showFavorites = false
     @State private var showLeftovers = false
     @State private var showMyRecipes = false
+    @State private var showSwipeTest = false
 
     init(dataProvider: any DataProvider, popToRootID: Int = 0) {
         self.dataProvider = dataProvider
@@ -34,7 +35,8 @@ struct MyPageView: View {
                         showCalendar: $showCalendar,
                         showFavorites: $showFavorites,
                         showLeftovers: $showLeftovers,
-                        showMyRecipes: $showMyRecipes
+                        showMyRecipes: $showMyRecipes,
+                        showSwipeTest: $showSwipeTest
                     )
                 }
             }
@@ -58,6 +60,9 @@ struct MyPageView: View {
             .navigationDestination(isPresented: $showMyRecipes) {
                 MyRecipesView()
             }
+            .navigationDestination(isPresented: $showSwipeTest) {
+                SwipeTestView()
+            }
             .task { await viewModel.refresh() }
             .onChange(of: popToRootID) { _, _ in
                 showSettings = false
@@ -65,6 +70,7 @@ struct MyPageView: View {
                 showFavorites = false
                 showLeftovers = false
                 showMyRecipes = false
+                showSwipeTest = false
             }
         }
     }
@@ -79,6 +85,7 @@ private struct MyPageContent: View {
     @Binding var showFavorites: Bool
     @Binding var showLeftovers: Bool
     @Binding var showMyRecipes: Bool
+    @Binding var showSwipeTest: Bool
 
     var body: some View {
         ScrollView {
@@ -144,6 +151,12 @@ private struct MyPageContent: View {
                         eyebrow: "Meal calendar",
                         title: "食べた記録カレンダー",
                         action: { showCalendar = true }
+                    )
+                    MyPageLinkRow(
+                        icon: "hand.draw",
+                        eyebrow: "Dev",
+                        title: "スワイプ試験用画面",
+                        action: { showSwipeTest = true }
                     )
                 }
                 .padding(.horizontal, 22)
@@ -259,14 +272,15 @@ struct MyPageSettingsView: View {
     @ObservedObject var viewModel: MyPageViewModel
     @EnvironmentObject private var authService: AuthService
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("notification_enabled") private var notificationEnabled = true
-    @AppStorage("expiry_notification_enabled") private var expiryNotificationEnabled = true
-    @AppStorage("leftover_reminder_enabled") private var leftoverReminderEnabled = true
-    @AppStorage("meal_reminder_enabled") private var mealReminderEnabled = false
-    @AppStorage("meal_reminder_hour") private var mealReminderHour = 21
-    @AppStorage("color_scheme") private var colorScheme = "auto"
-    @AppStorage("default_servings") private var defaultServings = 2
-    @AppStorage("leftover_default_days") private var leftoverDefaultDays = 3
+    @AppStorage(AppSettings.notificationEnabledKey) private var notificationEnabled = AppSettings.defaultNotificationEnabled
+    @AppStorage(AppSettings.expiryNotificationEnabledKey) private var expiryNotificationEnabled = AppSettings.defaultExpiryNotificationEnabled
+    @AppStorage(AppSettings.expiryNotificationHourKey) private var expiryNotificationHour = AppSettings.defaultExpiryNotificationHour
+    @AppStorage(AppSettings.leftoverReminderEnabledKey) private var leftoverReminderEnabled = AppSettings.defaultLeftoverReminderEnabled
+    @AppStorage(AppSettings.mealReminderEnabledKey) private var mealReminderEnabled = AppSettings.defaultMealReminderEnabled
+    @AppStorage(AppSettings.mealReminderHourKey) private var mealReminderHour = AppSettings.defaultMealReminderHour
+    @AppStorage(AppSettings.colorSchemeKey) private var colorScheme = AppSettings.defaultColorScheme
+    @AppStorage(AppSettings.defaultServingsKey) private var defaultServings = AppSettings.defaultServings
+    @AppStorage(AppSettings.leftoverDefaultDaysKey) private var leftoverDefaultDays = AppSettings.defaultLeftoverDays
     @State private var showLogoutConfirm = false
     @State private var notificationPermissionMessage: String?
 
@@ -293,13 +307,29 @@ struct MyPageSettingsView: View {
             Button("キャンセル", role: .cancel) {}
         }
         .onChange(of: notificationEnabled) { _, enabled in
-            if enabled { requestNotificationAuthorization() }
+            if enabled {
+                requestNotificationAuthorization()
+                updateMealReminderSchedule()
+            } else {
+                Task { await MealinkNotificationScheduler().clearScheduledNotifications() }
+            }
         }
         .onChange(of: expiryNotificationEnabled) { _, enabled in
             if notificationEnabled && enabled { requestNotificationAuthorization() }
         }
+        .onChange(of: expiryNotificationHour) { _, _ in
+            expiryNotificationHour = AppSettings.clampedHour(expiryNotificationHour)
+        }
         .onChange(of: leftoverReminderEnabled) { _, enabled in
             if notificationEnabled && enabled { requestNotificationAuthorization() }
+        }
+        .onChange(of: mealReminderEnabled) { _, enabled in
+            if notificationEnabled && enabled { requestNotificationAuthorization() }
+            updateMealReminderSchedule()
+        }
+        .onChange(of: mealReminderHour) { _, _ in
+            mealReminderHour = AppSettings.clampedHour(mealReminderHour)
+            updateMealReminderSchedule()
         }
     }
 
@@ -368,9 +398,21 @@ struct MyPageSettingsView: View {
         SettingsSection(title: "Notifications") {
             ToggleRow(icon: "bell", title: "通知を有効にする", eyebrow: "All notifications", isOn: $notificationEnabled)
             if notificationEnabled {
-                ToggleRow(icon: "calendar.badge.clock", title: "賞味期限通知", eyebrow: "9:00", isOn: $expiryNotificationEnabled)
+                ToggleRow(icon: "calendar.badge.clock", title: "賞味期限通知", eyebrow: AppSettings.hourLabel(expiryNotificationHour), isOn: $expiryNotificationEnabled)
+                if expiryNotificationEnabled {
+                    Stepper(value: $expiryNotificationHour, in: AppSettings.notificationHourRange) {
+                        SettingsLabel(icon: "clock", title: "賞味期限通知時刻", eyebrow: AppSettings.hourLabel(expiryNotificationHour))
+                    }
+                    .settingsRowChrome()
+                }
                 ToggleRow(icon: "takeoutbag.and.cup.and.straw", title: "作り置きリマインダー", eyebrow: "Leftovers", isOn: $leftoverReminderEnabled)
-                ToggleRow(icon: "fork.knife", title: "食事記録リマインダー", eyebrow: "\(mealReminderHour):00", isOn: $mealReminderEnabled)
+                ToggleRow(icon: "fork.knife", title: "食事記録リマインダー", eyebrow: AppSettings.hourLabel(mealReminderHour), isOn: $mealReminderEnabled)
+                if mealReminderEnabled {
+                    Stepper(value: $mealReminderHour, in: AppSettings.notificationHourRange) {
+                        SettingsLabel(icon: "clock.badge", title: "食事記録リマインダー時刻", eyebrow: AppSettings.hourLabel(mealReminderHour))
+                    }
+                    .settingsRowChrome()
+                }
             }
             if let notificationPermissionMessage {
                 Text(notificationPermissionMessage)
@@ -387,20 +429,20 @@ struct MyPageSettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 SettingsLabel(icon: "moon", title: "ダークモード", eyebrow: "Appearance")
                 Picker("ダークモード", selection: $colorScheme) {
-                    Text("自動").tag("auto")
-                    Text("ライト").tag("light")
-                    Text("ダーク").tag("dark")
+                    ForEach(AppColorScheme.allCases) { scheme in
+                        Text(scheme.label).tag(scheme.rawValue)
+                    }
                 }
                 .pickerStyle(.segmented)
             }
             .settingsRowChrome()
 
-            Stepper(value: $defaultServings, in: 1...4) {
+            Stepper(value: $defaultServings, in: AppSettings.servingRange) {
                 SettingsLabel(icon: "person.2", title: "デフォルト人数", eyebrow: "\(defaultServings)人前")
             }
             .settingsRowChrome()
 
-            Stepper(value: $leftoverDefaultDays, in: 1...7) {
+            Stepper(value: $leftoverDefaultDays, in: AppSettings.leftoverDaysRange) {
                 SettingsLabel(icon: "clock", title: "作り置き賞味期限", eyebrow: "\(leftoverDefaultDays)日")
             }
             .settingsRowChrome()
@@ -417,14 +459,14 @@ struct MyPageSettingsView: View {
             .buttonStyle(.plain)
 
             Button {
-                openURL("mailto:support@example.com?subject=mealink%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6")
+                openURL("mailto:\(AppSettings.supportEmail)?subject=mealink%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6")
             } label: {
                 SettingsLinkRow(icon: "bubble.left", title: "お問い合わせ", eyebrow: "Contact")
             }
             .buttonStyle(.plain)
 
             Button {
-                openURL("https://apps.apple.com/app/id0000000000?action=write-review")
+                openURL(AppSettings.appStoreReviewURLString)
             } label: {
                 SettingsLinkRow(icon: "star", title: "App Storeで評価する", eyebrow: "Review")
             }
@@ -512,6 +554,16 @@ struct MyPageSettingsView: View {
                     notificationPermissionMessage = "通知の許可確認に失敗しました。"
                 }
             }
+        }
+    }
+
+    private func updateMealReminderSchedule() {
+        Task {
+            await MealinkNotificationScheduler().scheduleMealReminderIfAuthorized(
+                notificationsEnabled: notificationEnabled,
+                mealReminderEnabled: mealReminderEnabled,
+                mealReminderHour: mealReminderHour
+            )
         }
     }
 }
@@ -681,4 +733,114 @@ final class MyPageViewModel: ObservableObject {
         return nil
     }
 #endif
+}
+
+// MARK: - Swipe Test View
+
+private struct SwipeTestView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+
+                // ── Header ────────────────────────────────────────
+                HStack {
+                    Button { dismiss() } label: {
+                        RoundedRectangle(cornerRadius: CornerRadius.v2)
+                            .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                            .frame(width: 32, height: 32)
+                            .overlay(
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 16, weight: .light))
+                                    .foregroundStyle(Color.ink)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    EyebrowText(text: "Dev · Swipe test")
+                    Spacer()
+                    Color.clear.frame(width: 32, height: 32)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 14)
+                .padding(.bottom, 4)
+
+                HairlineView()
+
+                // ── 説明 ──────────────────────────────────────────
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("スワイプバック試験")
+                        .font(.custom("HiraMinProN-W6", size: 24))
+                        .foregroundStyle(Color.ink)
+
+                    Text("左端（約30px以内）から右方向にスワイプすると、この画面が指に追従して動きます。\n画面幅の40%以上スワイプするか、勢いがあればマイページに戻ります。")
+                        .font(Typography.small)
+                        .foregroundStyle(Color.sub)
+                        .lineSpacing(4)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 32)
+                .padding(.bottom, 32)
+
+                HairlineView()
+
+                // ── チェックリスト ────────────────────────────────
+                VStack(alignment: .leading, spacing: 0) {
+                    EyebrowText(text: "Check")
+                        .padding(.bottom, 16)
+
+                    ForEach(checkItems, id: \.self) { item in
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: "circle")
+                                .font(.system(size: 14, weight: .light))
+                                .foregroundStyle(Color.muted)
+                                .padding(.top, 1)
+                            Text(item)
+                                .font(Typography.small)
+                                .foregroundStyle(Color.ink)
+                                .lineSpacing(3)
+                        }
+                        .padding(.bottom, 14)
+                    }
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 24)
+
+                // ── スクロールテスト用ダミーコンテンツ ─────────────
+                VStack(alignment: .leading, spacing: 0) {
+                    EyebrowText(text: "Scroll test")
+                        .padding(.bottom, 12)
+                    Text("↕ このエリアで縦スクロールしても、横スワイプと競合しないことを確認してください。")
+                        .font(Typography.small)
+                        .foregroundStyle(Color.sub)
+                        .lineSpacing(4)
+
+                    ForEach(0..<10, id: \.self) { i in
+                        HairlineView()
+                        Text("ダミー行 \(i + 1)")
+                            .font(Typography.small)
+                            .foregroundStyle(Color.muted)
+                            .padding(.vertical, 16)
+                    }
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 32)
+                .padding(.bottom, 80)
+            }
+        }
+        .background(Color.bg)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .interactiveSwipeBack()
+    }
+
+    private let checkItems = [
+        "左端から右スワイプ → 画面が指に追従する",
+        "40%以上スワイプして離す → マイページに戻る",
+        "40%未満で離す → 元の位置に戻る",
+        "縦スクロール中に横スワイプしない",
+        "左方向スワイプは反応しない",
+        "レスポンスが速くアニメが自然",
+    ]
 }

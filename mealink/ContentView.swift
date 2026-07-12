@@ -11,7 +11,7 @@ struct ContentView: View {
     let showOnboardingWelcome: Bool
     let onOnboardingWelcomeShown: () -> Void
     private let dataProvider: any DataProvider = SupabaseProviderFactory.make() ?? MockDataProvider()
-    @AppStorage("color_scheme") private var colorScheme = "auto"
+    @AppStorage(AppSettings.colorSchemeKey) private var colorScheme = AppSettings.defaultColorScheme
     @State private var selectedTab = 0
     @State private var homePopToRootID = 0
     @State private var inventoryPopToRootID = 0
@@ -63,14 +63,7 @@ struct ContentView: View {
     }
 
     private var preferredScheme: ColorScheme? {
-        switch colorScheme {
-        case "light":
-            return .light
-        case "dark":
-            return .dark
-        default:
-            return nil
-        }
+        AppSettings.preferredColorScheme(for: colorScheme)
     }
 }
 
@@ -183,9 +176,12 @@ private struct HomeView: View {
     private let shoppingRepo = SupabaseShoppingListRepository()
     private let leftoverRepo = SupabaseLeftoverStockRepository()
     private let notificationScheduler = MealinkNotificationScheduler()
-    @AppStorage("notification_enabled") private var notificationEnabled = true
-    @AppStorage("expiry_notification_enabled") private var expiryNotificationEnabled = true
-    @AppStorage("leftover_reminder_enabled") private var leftoverReminderEnabled = true
+    @AppStorage(AppSettings.notificationEnabledKey) private var notificationEnabled = AppSettings.defaultNotificationEnabled
+    @AppStorage(AppSettings.expiryNotificationEnabledKey) private var expiryNotificationEnabled = AppSettings.defaultExpiryNotificationEnabled
+    @AppStorage(AppSettings.expiryNotificationHourKey) private var expiryNotificationHour = AppSettings.defaultExpiryNotificationHour
+    @AppStorage(AppSettings.leftoverReminderEnabledKey) private var leftoverReminderEnabled = AppSettings.defaultLeftoverReminderEnabled
+    @AppStorage(AppSettings.mealReminderEnabledKey) private var mealReminderEnabled = AppSettings.defaultMealReminderEnabled
+    @AppStorage(AppSettings.mealReminderHourKey) private var mealReminderHour = AppSettings.defaultMealReminderHour
 
     @State private var navigationPath = NavigationPath()
     @State private var plan: DailyPlan?
@@ -757,7 +753,10 @@ private struct HomeView: View {
                 expiringLeftovers: expiringLeftovers,
                 notificationsEnabled: notificationEnabled,
                 expiryEnabled: expiryNotificationEnabled,
-                leftoverEnabled: leftoverReminderEnabled
+                expiryHour: expiryNotificationHour,
+                leftoverEnabled: leftoverReminderEnabled,
+                mealReminderEnabled: mealReminderEnabled,
+                mealReminderHour: mealReminderHour
             )
             print("⚠️ [HomeView] Expiring items: \(expiringItems.count)")
         } catch {

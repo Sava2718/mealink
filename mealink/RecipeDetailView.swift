@@ -8,7 +8,7 @@ struct RecipeDetailView: View, Hashable {
 
     @StateObject private var viewModel = RecipeDetailViewModel()
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("leftover_default_days") private var leftoverDefaultDays = 3
+    @AppStorage(AppSettings.leftoverDefaultDaysKey) private var leftoverDefaultDays = AppSettings.defaultLeftoverDays
     @State private var shoppingListMessage: String?
     @State private var isAddingMissingToShoppingList = false
     private let shoppingListRepository = SupabaseShoppingListRepository()

@@ -2,7 +2,7 @@ import SwiftUI
 
 struct LeftoverStockView: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("leftover_default_days") private var leftoverDefaultDays = 3
+    @AppStorage(AppSettings.leftoverDefaultDaysKey) private var leftoverDefaultDays = AppSettings.defaultLeftoverDays
 
     @State private var items: [LeftoverStockItem] = []
     @State private var name = ""

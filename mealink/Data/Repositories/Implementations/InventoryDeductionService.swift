@@ -118,7 +118,7 @@ final class InventoryDeductionService {
             user_id: userId,
             source_recipe_id: recipe.id,
             title: recipe.name,
-            servings_made: Double(recipe.servings ?? 1),
+            servings_made: Double(recipe.servings ?? AppSettings.currentDefaultServings),
             used_ingredients: recipe.ingredients
                 .filter { $0.status != .seasoning }
                 .map {
