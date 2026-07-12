@@ -4,7 +4,7 @@ import UIKit
 // MARK: - Interactive Swipe Back
 
 struct InteractiveSwipeBackModifier: ViewModifier {
-    var edgeWidth: CGFloat = 10
+    var edgeWidth: CGFloat = UIScreen.main.bounds.width / 2
     var thresholdRatio: CGFloat = 0.40
     var isEnabled: Bool = true
 
@@ -24,9 +24,7 @@ struct InteractiveSwipeBackModifier: ViewModifier {
                 SwipeBackDetector(
                     isEnabled: isEnabled,
                     edgeWidth: edgeWidth,
-                    onChanged: { tx in
-                        dragOffset = tx
-                    },
+                    onChanged: { tx in dragOffset = tx },
                     onEnded: { tx, vx in
                         let threshold = screenWidth * thresholdRatio
                         if tx >= threshold || vx > 600 {
@@ -51,6 +49,22 @@ struct InteractiveSwipeBackModifier: ViewModifier {
     }
 }
 
+// MARK: - Swipe Anchor View
+
+// タッチを横取りせず、ウィンドウに追加されたタイミングをフックするだけのビュー
+private final class SwipeAnchorView: UIView {
+    var onWindow: (() -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        onWindow?()
+    }
+
+    // タッチをすべてパス → ScrollView が正常にタッチを受け取る
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+}
+
 // MARK: - UIKit Swipe Detector
 
 private struct SwipeBackDetector: UIViewRepresentable {
@@ -60,15 +74,17 @@ private struct SwipeBackDetector: UIViewRepresentable {
     let onEnded: (CGFloat, CGFloat) -> Void
     let onCancelled: () -> Void
 
-    func makeUIView(context: Context) -> UIView {
-        let v = UIView()
+    func makeUIView(context: Context) -> SwipeAnchorView {
+        let v = SwipeAnchorView()
         v.backgroundColor = .clear
-        // タッチを横取りしない — ジェスチャーは親 ViewController の view に追加する
-        v.isUserInteractionEnabled = false
+        v.onWindow = { [weak v] in
+            guard let v else { return }
+            context.coordinator.installIfNeeded(relativeTo: v)
+        }
         return v
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {
+    func updateUIView(_ uiView: SwipeAnchorView, context: Context) {
         context.coordinator.update(
             isEnabled: isEnabled,
             edgeWidth: edgeWidth,
@@ -76,12 +92,13 @@ private struct SwipeBackDetector: UIViewRepresentable {
             onEnded: onEnded,
             onCancelled: onCancelled
         )
-        DispatchQueue.main.async {
+        // ウィンドウに入っていれば即時インストール試行（再表示時の保険）
+        if uiView.window != nil {
             context.coordinator.installIfNeeded(relativeTo: uiView)
         }
     }
 
-    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+    static func dismantleUIView(_ uiView: SwipeAnchorView, coordinator: Coordinator) {
         coordinator.removeGesture()
     }
 
@@ -89,7 +106,7 @@ private struct SwipeBackDetector: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         private var isEnabled: Bool = true
-        private var edgeWidth: CGFloat = 10
+        private var edgeWidth: CGFloat = UIScreen.main.bounds.width / 2
         private var onChanged: ((CGFloat) -> Void)?
         private var onEnded: ((CGFloat, CGFloat) -> Void)?
         private var onCancelled: (() -> Void)?
@@ -115,10 +132,10 @@ private struct SwipeBackDetector: UIViewRepresentable {
             self.onChanged = onChanged
             self.onEnded = onEnded
             self.onCancelled = onCancelled
+            pan.isEnabled = isEnabled
         }
 
-        // UIViewController の root view を探してジェスチャーを追加する。
-        // これにより ScrollView はタッチを受け取り続け縦スクロールが機能する。
+        // UIViewController の root view を探してジェスチャーを1回だけ追加する
         func installIfNeeded(relativeTo anchorView: UIView) {
             guard pan.view == nil else { return }
             var candidate: UIView? = anchorView.superview
@@ -129,10 +146,7 @@ private struct SwipeBackDetector: UIViewRepresentable {
                 }
                 candidate = view.superview
             }
-            // フォールバック: UIWindow に追加
-            if let window = anchorView.window {
-                window.addGestureRecognizer(pan)
-            }
+            anchorView.window?.addGestureRecognizer(pan)
         }
 
         func removeGesture() {
@@ -162,7 +176,7 @@ private struct SwipeBackDetector: UIViewRepresentable {
             }
         }
 
-        // 右方向 + 水平優勢 のみジェスチャーを開始させる
+        // 右方向 + 水平優勢 のみジェスチャーを開始
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard isEnabled, let pan = g as? UIPanGestureRecognizer else { return false }
             let vel = pan.velocity(in: pan.view)
@@ -173,7 +187,7 @@ private struct SwipeBackDetector: UIViewRepresentable {
         // ScrollView など他のジェスチャーと同時認識を許可
         func gestureRecognizer(_ g: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            return true
+            true
         }
     }
 }
@@ -182,7 +196,7 @@ private struct SwipeBackDetector: UIViewRepresentable {
 
 extension View {
     func interactiveSwipeBack(
-        edgeWidth: CGFloat = 10,
+        edgeWidth: CGFloat = UIScreen.main.bounds.width / 2,
         thresholdRatio: CGFloat = 0.40,
         isEnabled: Bool = true
     ) -> some View {

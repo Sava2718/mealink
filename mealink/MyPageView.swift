@@ -832,7 +832,7 @@ private struct SwipeTestView: View {
         .background(Color.bg)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
-        .interactiveSwipeBack(edgeWidth: 30)
+        .interactiveSwipeBack()
     }
 
     private let checkItems = [
