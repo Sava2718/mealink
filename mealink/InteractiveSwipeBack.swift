@@ -50,6 +50,7 @@ struct InteractiveSwipeBackModifier: ViewModifier {
                         }
                     }
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             )
     }
 }
