@@ -109,9 +109,10 @@ final class MyRecipeRepository {
             notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "材料を編集して保存"
         )
 
+        // すでに同じレシピが保存済みの場合は上書き更新する
         let response = try await client
             .from("my_recipes")
-            .insert(payload, returning: .representation)
+            .upsert(payload, onConflict: "user_id,source_recipe_id", returning: .representation)
             .select("id")
             .single()
             .execute()
