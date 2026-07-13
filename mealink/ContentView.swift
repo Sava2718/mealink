@@ -199,6 +199,7 @@ private struct HomeView: View {
     @State private var showShoppingList = false
     @State private var showLeftovers = false
     @State private var isShowingOnboardingWelcome: Bool
+    @State private var recipeToDelete: DBRecipeSummaryRow?
 
     init(
         dataProvider: any DataProvider,
@@ -354,69 +355,74 @@ private struct HomeView: View {
                             VStack(spacing: 0) {
                                 ForEach(Array(plannedRecipes.enumerated()), id: \.element.recipe_id) { index, recipe in
                                     if index == 0 {
-                                        // Main dish — editorial card (swipeable)
-                                        SwipeToDeleteCard(
-                                            onTap: { navigationPath.append(recipe.recipe_id) },
-                                            onDelete: { removeRecipe(recipe: recipe) }
-                                        ) {
-                                        VStack(alignment: .leading, spacing: 0) {
-                                            EyebrowText(text: "Main · 主菜")
-                                                .padding(.horizontal, 22)
-                                                .padding(.top, 22)
-                                                .padding(.bottom, 10)
+                                        // Main dish — editorial card
+                                        Button {
+                                            navigationPath.append(recipe.recipe_id)
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 0) {
+                                                EyebrowText(text: "Main · 主菜")
+                                                    .padding(.horizontal, 22)
+                                                    .padding(.top, 22)
+                                                    .padding(.bottom, 10)
 
-                                            recipeImage(recipe, height: 200)
+                                                recipeImage(recipe, height: 200)
 
-                                            VStack(alignment: .leading, spacing: 10) {
-                                                Text(recipe.recipe_name)
-                                                    .font(Typography.displaySmall)
-                                                    .foregroundStyle(Color.ink)
+                                                VStack(alignment: .leading, spacing: 10) {
+                                                    Text(recipe.recipe_name)
+                                                        .font(Typography.displaySmall)
+                                                        .foregroundStyle(Color.ink)
 
-                                                HStack(spacing: 16) {
-                                                    Text("\(recipe.cook_time ?? 0) min")
-                                                        .font(Typography.caption)
-                                                        .foregroundStyle(Color.sub)
-                                                    Text("|")
-                                                        .font(Typography.caption)
-                                                        .foregroundStyle(Color.hairlineStrong)
-                                                    Text("\(recipe.servings ?? 0) servings")
-                                                        .font(Typography.caption)
-                                                        .foregroundStyle(Color.sub)
-                                                    Text("|")
-                                                        .font(Typography.caption)
-                                                        .foregroundStyle(Color.hairlineStrong)
-                                                    if recipe.can_cook {
-                                                        Text("○ READY")
-                                                            .font(.system(size: 10, weight: .semibold))
-                                                            .tracking(0.8)
-                                                            .foregroundStyle(Color.sage)
-                                                    } else {
-                                                        Text("− \(recipe.shortage_items_count) items")
-                                                            .font(.system(size: 10, weight: .semibold))
-                                                            .tracking(0.8)
-                                                            .foregroundStyle(Color.ochre)
+                                                    HStack(spacing: 16) {
+                                                        Text("\(recipe.cook_time ?? 0) min")
+                                                            .font(Typography.caption)
+                                                            .foregroundStyle(Color.sub)
+                                                        Text("|")
+                                                            .font(Typography.caption)
+                                                            .foregroundStyle(Color.hairlineStrong)
+                                                        Text("\(recipe.servings ?? 0) servings")
+                                                            .font(Typography.caption)
+                                                            .foregroundStyle(Color.sub)
+                                                        Text("|")
+                                                            .font(Typography.caption)
+                                                            .foregroundStyle(Color.hairlineStrong)
+                                                        if recipe.can_cook {
+                                                            Text("○ READY")
+                                                                .font(.system(size: 10, weight: .semibold))
+                                                                .tracking(0.8)
+                                                                .foregroundStyle(Color.sage)
+                                                        } else {
+                                                            Text("− \(recipe.shortage_items_count) items")
+                                                                .font(.system(size: 10, weight: .semibold))
+                                                                .tracking(0.8)
+                                                                .foregroundStyle(Color.ochre)
+                                                        }
                                                     }
                                                 }
-
+                                                .padding(.horizontal, 22)
+                                                .padding(.top, 14)
+                                                .padding(.bottom, 22)
                                             }
-                                            .padding(.horizontal, 22)
-                                            .padding(.top, 14)
-                                            .padding(.bottom, 22)
+                                            .background(Color.bg)
                                         }
-                                        .background(Color.bg)
+                                        .buttonStyle(.plain)
+                                        .contextMenu {
+                                            Button(role: .destructive) {
+                                                recipeToDelete = recipe
+                                            } label: {
+                                                Label("献立から削除", systemImage: "trash")
+                                            }
                                         }
 
                                     } else {
-                                        // Side dish — compact swipeable row
+                                        // Side dish — compact row
                                         HairlineView()
                                         EyebrowText(text: "Side · 副菜")
                                             .padding(.horizontal, 22)
                                             .padding(.top, 22)
                                             .padding(.bottom, 10)
-                                        SwipeToDeleteCard(
-                                            onTap: { navigationPath.append(recipe.recipe_id) },
-                                            onDelete: { removeRecipe(recipe: recipe) }
-                                        ) {
+                                        Button {
+                                            navigationPath.append(recipe.recipe_id)
+                                        } label: {
                                             HStack(spacing: 14) {
                                                 recipeThumb(recipe)
                                                 VStack(alignment: .leading, spacing: 4) {
@@ -435,6 +441,14 @@ private struct HomeView: View {
                                             .padding(.horizontal, 22)
                                             .padding(.vertical, 14)
                                             .background(Color.bg)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .contextMenu {
+                                            Button(role: .destructive) {
+                                                recipeToDelete = recipe
+                                            } label: {
+                                                Label("献立から削除", systemImage: "trash")
+                                            }
                                         }
                                     }
                                 }
@@ -640,6 +654,20 @@ private struct HomeView: View {
                 showCalendar = false
                 showShoppingList = false
                 showLeftovers = false
+            }
+            .alert("献立から削除", isPresented: Binding(
+                get: { recipeToDelete != nil },
+                set: { if !$0 { recipeToDelete = nil } }
+            )) {
+                Button("削除", role: .destructive) {
+                    if let recipe = recipeToDelete {
+                        removeRecipe(recipe: recipe)
+                        recipeToDelete = nil
+                    }
+                }
+                Button("キャンセル", role: .cancel) { recipeToDelete = nil }
+            } message: {
+                Text("「\(recipeToDelete?.recipe_name ?? "")」を献立から削除しますか？")
             }
         }
     }
