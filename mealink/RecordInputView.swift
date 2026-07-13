@@ -34,29 +34,6 @@ struct RecordInputView: View {
 
                 HairlineView()
 
-                // ── Meal log ─────────────────────────────────────
-                VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        EyebrowText(text: "Meal log")
-                        Text("食べたものを記録")
-                            .font(.custom("HiraMinProN-W6", size: 15))
-                            .foregroundStyle(Color.ink)
-                    }
-                    .padding(.bottom, 4)
-
-                    MethodRow(
-                        icon: "takeoutbag.and.cup.and.straw",
-                        title: "作った料理・作り置きから食べた",
-                        description: "調理直後の料理もここから残量を減らす",
-                        soon: false,
-                        action: { goToLeftovers = true }
-                    )
-                    HairlineView()
-                    freeTextMealRow
-                }
-                .padding(.horizontal, 22)
-                .padding(.top, 24)
-
                 // ── Quick add ─────────────────────────────────────
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -161,6 +138,32 @@ struct RecordInputView: View {
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 32)
+
+                // ── Meal log ─────────────────────────────────────
+                HairlineView()
+                    .padding(.top, 32)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        EyebrowText(text: "Meal log")
+                        Text("食べたものを記録")
+                            .font(.custom("HiraMinProN-W6", size: 15))
+                            .foregroundStyle(Color.ink)
+                    }
+                    .padding(.bottom, 4)
+
+                    MethodRow(
+                        icon: "takeoutbag.and.cup.and.straw",
+                        title: "作った料理・作り置きから食べた",
+                        description: "調理直後の料理もここから残量を減らす",
+                        soon: false,
+                        action: { goToLeftovers = true }
+                    )
+                    HairlineView()
+                    freeTextMealRow
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 24)
                 .padding(.bottom, 40)
             }
         }
