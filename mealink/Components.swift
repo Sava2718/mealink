@@ -540,6 +540,50 @@ struct AlertCard: View {
     }
 }
 
+// MARK: - Freshness Chip
+
+struct FreshnessChipView: View {
+    let level: FreshnessLevel
+
+    private var label: String? {
+        switch level {
+        case .ok:      return "まだ大丈夫"
+        case .soon:    return "そろそろ"
+        case .today:   return "今日使いたい"
+        case .check:   return "要確認"
+        case .unknown: return nil
+        }
+    }
+
+    private var chipColor: Color {
+        switch level {
+        case .ok:      return Color.sub
+        case .soon:    return Color.ochre
+        case .today:   return Color(hex: "#E07A1E")
+        case .check:   return Color(hex: "#C0392B")
+        case .unknown: return .clear
+        }
+    }
+
+    var body: some View {
+        if let label {
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(level == .ok ? Color.sub : .white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(level == .ok ? Color.clear : chipColor)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(level == .ok ? Color.sub.opacity(0.4) : Color.clear, lineWidth: 0.5)
+                        )
+                )
+        }
+    }
+}
+
 // MARK: - Helper
 
 extension Color {

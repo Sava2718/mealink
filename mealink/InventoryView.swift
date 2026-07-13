@@ -213,7 +213,8 @@ struct InventoryView: View {
     }
 
     private func isExpiringItem(_ item: AggregatedInventoryItem) -> Bool {
-        item.alert || item.earliestExpiry.map(ExpiryDateFormatter.isExpiringSoon) == true
+        let f = item.freshnessLevel
+        return item.alert || f == .soon || f == .today || f == .check
     }
 
     private func itemCount(for location: LocationFilter) -> Int {
@@ -292,8 +293,10 @@ enum LocationFilter: String, CaseIterable {
 private struct InventoryRowView: View {
     let item: AggregatedInventoryItem
 
+    private var freshness: FreshnessLevel { item.freshnessLevel }
+
     private var isExpiring: Bool {
-        item.alert || item.earliestExpiry.map(ExpiryDateFormatter.isExpiringSoon) == true
+        freshness == .soon || freshness == .today || freshness == .check || item.alert
     }
 
     var body: some View {
@@ -317,7 +320,7 @@ private struct InventoryRowView: View {
                     }
                 }
 
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     HStack(spacing: 3) {
                         Text(QuantityFormatter.format(item.totalQuantity))
                             .font(.system(size: 11, weight: .medium))
@@ -327,16 +330,16 @@ private struct InventoryRowView: View {
                             .foregroundStyle(Color.sub)
                     }
 
-                    Text("·")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.hairlineStrong)
-
-                    if let expiry = item.earliestExpiry {
+                    if freshness != .unknown {
+                        FreshnessChipView(level: freshness)
+                    } else if let expiry = item.earliestExpiry {
                         Text(ExpiryDateFormatter.formatExpiry(expiry))
-                            .font(.system(size: 11, weight: isExpiring ? .semibold : .regular))
-                            .foregroundStyle(isExpiring ? Color.ochre : Color.sub)
-                    } else {
-                        Text("—")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.sub)
+                    }
+
+                    if let expiry = item.earliestExpiry, freshness != .unknown {
+                        Text(ExpiryDateFormatter.formatExpiry(expiry))
                             .font(.system(size: 11))
                             .foregroundStyle(Color.sub)
                     }

@@ -132,6 +132,7 @@ private func devoiceKana(_ input: String) -> String {
     func insertInventory(items: [InventoryInsertRequest]) async throws {
         guard !items.isEmpty else { return }
         let uid = try requireSessionUserId()
+        let today = DateFormatterUtil.todayString()
         let payloads = items.map {
             InventoryInsertRow(
                 id: $0.inventoryId,
@@ -140,7 +141,8 @@ private func devoiceKana(_ input: String) -> String {
                 unit: $0.unit,
                 expires_at: $0.expiresAt,
                 location: $0.location,
-                user_id: uid
+                user_id: uid,
+                purchased_at: today
             )
         }
         _ = try await client
@@ -232,6 +234,7 @@ private struct InventoryInsertRow: Encodable {
     let expires_at: String?
     let location: String
     let user_id: UUID
+    let purchased_at: String
 }
 
 private func decodeResponse<T: Decodable>(data: Data?) throws -> T {

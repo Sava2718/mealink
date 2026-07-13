@@ -135,8 +135,16 @@ final class MockDataProvider: DataProvider {
                 .reduce(0, +)
             let unit = extractUnit(from: records.first?.quantityLabel ?? "")
             let earliestExpiry = records.compactMap { $0.expiresAt }.sorted().first
+            let oldestPurchasedAt = records.compactMap { $0.purchasedAt }.sorted().first
+            let shelfDays = records.first?.defaultShelfDays
+
+            let freshness = FreshnessEstimator.level(
+                purchasedAt: oldestPurchasedAt,
+                defaultShelfDays: shelfDays,
+                expiresAt: earliestExpiry
+            )
             let alert = records.contains { $0.alert }
-                || earliestExpiry.map(ExpiryDateFormatter.isExpiringSoon) == true
+                || freshness == .soon || freshness == .today || freshness == .check
 
             return AggregatedInventoryItem(
                 id: ingredientId,
@@ -148,7 +156,9 @@ final class MockDataProvider: DataProvider {
                 recordCount: records.count,
                 earliestExpiry: earliestExpiry,
                 alert: alert,
-                records: records
+                records: records,
+                purchasedAt: oldestPurchasedAt,
+                defaultShelfDays: shelfDays
             )
         }.sorted { $0.name < $1.name }
     }
@@ -278,11 +288,13 @@ quantity,
 unit,
 location,
 expires_at,
+purchased_at,
 updated_at,
 ingredients:ingredients_id(
   name,
   category,
-  unit
+  unit,
+  default_shelf_days
 )
 """
         print("📦 [SupabaseDataProvider] Fetching inventory from database...")
@@ -312,21 +324,22 @@ ingredients:ingredients_id(
         let grouped = Dictionary(grouping: items, by: { $0.ingredientId })
 
         return grouped.map { ingredientId, records in
-            // Calculate total quantity (sum all quantities)
             let totalQuantity = records.compactMap { record -> Double? in
-                // Parse quantity from quantityLabel (e.g., "2個" -> 2.0, "300g" -> 300.0)
                 QuantityFormatter.parseQuantity(from: record.quantityLabel)
             }.reduce(0, +)
 
-            // Use unit from first record
             let unit = extractUnit(from: records.first?.quantityLabel ?? "")
-
-            // Find earliest expiration date
             let earliestExpiry = records.compactMap { $0.expiresAt }.sorted().first
+            let oldestPurchasedAt = records.compactMap { $0.purchasedAt }.sorted().first
+            let shelfDays = records.first?.defaultShelfDays
 
-            // Check if any record has alert status or expires within 3 days.
+            let freshness = FreshnessEstimator.level(
+                purchasedAt: oldestPurchasedAt,
+                defaultShelfDays: shelfDays,
+                expiresAt: earliestExpiry
+            )
             let alert = records.contains { $0.alert }
-                || earliestExpiry.map(ExpiryDateFormatter.isExpiringSoon) == true
+                || freshness == .soon || freshness == .today || freshness == .check
 
             return AggregatedInventoryItem(
                 id: ingredientId,
@@ -338,7 +351,9 @@ ingredients:ingredients_id(
                 recordCount: records.count,
                 earliestExpiry: earliestExpiry,
                 alert: alert,
-                records: records
+                records: records,
+                purchasedAt: oldestPurchasedAt,
+                defaultShelfDays: shelfDays
             )
         }.sorted { $0.name < $1.name }
     }
@@ -384,6 +399,7 @@ private struct InventoryRow: Decodable {
     let unit: String?
     let location: String?
     let expires_at: String?
+    let purchased_at: String?
     let updated_at: String?
     let ingredients: IngredientRow?
 
@@ -408,7 +424,9 @@ private struct InventoryRow: Decodable {
             category: ingredients?.category ?? "その他",
             alert: false,
             expiresAt: expires_at,
-            location: location
+            location: location,
+            purchasedAt: purchased_at,
+            defaultShelfDays: ingredients?.default_shelf_days
         )
     }
 }
@@ -417,6 +435,7 @@ private struct IngredientRow: Decodable {
     let name: String?
     let category: String?
     let unit: String?
+    let default_shelf_days: Int?
 }
 
 // MARK: - Decode helper

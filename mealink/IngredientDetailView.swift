@@ -47,16 +47,14 @@ struct IngredientDetailView: View {
                             .font(.system(size: 13))
                             .foregroundStyle(Color.sub)
 
-                        if ingredient.alert, let expiry = ingredient.earliestExpiry {
+                        let freshness = ingredient.freshnessLevel
+                        if freshness != .unknown {
+                            FreshnessChipView(level: freshness)
+                        }
+                        if let expiry = ingredient.earliestExpiry {
                             Text(ExpiryDateFormatter.formatExpiry(expiry))
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Color.ochre)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: CornerRadius.v2)
-                                        .stroke(Color.ochre, lineWidth: 0.5)
-                                )
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.sub)
                         }
                     }
                     .padding(.top, 12)

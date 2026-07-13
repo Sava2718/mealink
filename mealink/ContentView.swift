@@ -744,22 +744,57 @@ private struct HomeView: View {
             print("🍽️ [HomeView] Loaded \(plannedRecipes.count) dinner recipes")
 
             let allRecipes = try await allRecipesTask
-            suggestions = Array(allRecipes.filter { $0.can_cook }.prefix(4))
+            let inventory = try await allInventory
+
+            // Score can_cook recipes by how many near-expiry ingredients they use
+            let canCookRecipes = allRecipes.filter { $0.can_cook }
+            let top8 = Array(canCookRecipes.prefix(8))
+            let inventoryById = Dictionary(uniqueKeysWithValues: inventory.map { ($0.id, $0) })
+            var freshnessScores: [UUID: Int] = [:]
+            await withTaskGroup(of: (UUID, Int).self) { group in
+                for recipe in top8 {
+                    group.addTask {
+                        guard let reqs = try? await dataProvider.fetchRecipeRequirements(recipeId: recipe.recipe_id) else {
+                            return (recipe.recipe_id, 0)
+                        }
+                        let score = reqs.compactMap { req -> Int? in
+                            guard let ingId = req.ingredientId,
+                                  let item = inventoryById[ingId] else { return nil }
+                            switch item.freshnessLevel {
+                            case .check:            return 3
+                            case .today:            return 2
+                            case .soon:             return 1
+                            case .ok, .unknown:     return 0
+                            }
+                        }.reduce(0, +)
+                        return (recipe.recipe_id, score)
+                    }
+                }
+                for await (id, score) in group {
+                    freshnessScores[id] = score
+                }
+            }
+            suggestions = top8.sorted {
+                (freshnessScores[$0.recipe_id] ?? 0) > (freshnessScores[$1.recipe_id] ?? 0)
+            }.prefix(4).map { $0 }
+
             oneMoreSuggestions = try await buildOneMoreSuggestions(from: allRecipes)
             if let shoppingRepo {
                 shoppingItems = try await shoppingRepo.fetchActiveItems()
             } else {
                 shoppingItems = try await buildShoppingItems(from: plannedRecipes)
             }
-
-            let inventory = try await allInventory
+            let freshnessOrder: [FreshnessLevel] = [.check, .today, .soon]
             expiringItems = inventory
                 .filter { item in
-                    guard let expiry = item.earliestExpiry else { return false }
-                    return ExpiryDateFormatter.isExpiringSoon(expiry)
+                    let f = item.freshnessLevel
+                    return f == .soon || f == .today || f == .check
                 }
                 .sorted { lhs, rhs in
-                    (lhs.earliestExpiry ?? "9999-12-31") < (rhs.earliestExpiry ?? "9999-12-31")
+                    let li = freshnessOrder.firstIndex(of: lhs.freshnessLevel) ?? 99
+                    let ri = freshnessOrder.firstIndex(of: rhs.freshnessLevel) ?? 99
+                    if li != ri { return li < ri }
+                    return (lhs.earliestExpiry ?? "9999-12-31") < (rhs.earliestExpiry ?? "9999-12-31")
                 }
 
             if let leftoverRepo {

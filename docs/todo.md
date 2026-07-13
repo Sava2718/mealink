@@ -1,11 +1,12 @@
 # mealink Development TODO（v0.8 / 実使用フィードバック反映フェーズ）
 
-更新日: 2026-05-22
+更新日: 2026-07-14
 方針: コアバリューは「冷蔵庫の使い切らなきゃを、考えずに済ませる」で固定。
 Phase 0〜5（オンボーディング / 初回提案 / 買い物リスト連動 / 調理記録・作り置き / 使い切り候補・通知）、
 Phase 7（調理完了 → cooking_events / 作り置きの繋ぎ込み）、
 Phase 9-1〜9-4（調理と食事記録の分離）、Phase 6-1〜6-3（マイページ記録ハブ化 / 作り置き導線 / オンボUI改善）、
-Phase 10〜12（記録の意味づけ整理 / マイレシピ・調理履歴一覧 / バグ修正）は実装完了。
+Phase 10〜12（記録の意味づけ整理 / マイレシピ・調理履歴一覧 / バグ修正）、
+Phase 18（Freshness Engine: 購入日×標準日持ちによる鮮度推定）は実装完了。
 
 本 TODO（v0.8）は、**実機テストで実際に使ってみたフィードバック**を反映するために追記する。
 v0.7 までの完了フェーズ（Phase 10〜12）は記録として下部に残す。
@@ -155,6 +156,29 @@ v0.7 までの完了フェーズ（Phase 10〜12）は記録として下部に�
   - フードロス可視化（救った量・節約額）※ Phase 8-3 で後回し中。ここで前倒し検討も可
 - [x] 詰め込みすぎず、「開いてうれしい1〜2要素」に絞る
 
+
+## Phase 18: Freshness Engine【実装完了 2026-07-14】
+
+> `expires_at` の手入力頼りを脱却し、購入日 × 食材マスタ日持ち日数で鮮度を自動推定する。
+
+### 実装内容
+
+- [x] 18-1: DB — `ingredients.default_shelf_days` カラム追加（nullable INTEGER）
+- [x] 18-2: DB — `inventory.purchased_at` カラム追加（DATE not null default current_date）
+- [x] 18-3: DB — 食材マスタ約100件に `default_shelf_days` シード（もやし=2, 卵=14, 玉ねぎ=30 等）
+- [x] 18-4: Swift — `FreshnessEstimator`（`FreshnessLevel` enum + 判定ロジック）実装、`InventoryItem` / `AggregatedInventoryItem` に `purchasedAt` / `defaultShelfDays` / `freshnessLevel` 追加、DataProvider・InventoryRepository・ShoppingListRepository の insert/select を更新
+- [x] 18-5: UI — `FreshnessChipView`（まだ大丈夫/そろそろ/今日使いたい/要確認）を `Components.swift` に追加、`InventoryRowView` / `IngredientDetailView` の期限表示を鮮度チップに置き換え
+- [x] 18-6: 提案ソート — ホーム画面の `can_cook` レシピをフレッシュネスウェイトでソート（check=3, today=2, soon=1）、通知対象を鮮度スコア高い順に並び替え
+
+### 鮮度レベル定義
+
+| レベル | 条件 | チップ表示 |
+| ------ | ---- | --------- |
+| `.check` | 目安期限超過 | 要確認（赤） |
+| `.today` | 残り 0〜1 日 | 今日使いたい（濃オレンジ） |
+| `.soon` | 残り ≤ 閾値（expires_at 指定時=2日、推定時=max(2, ceil(shelf×0.34))日） | そろそろ（オレンジ） |
+| `.ok` | それ以外 | まだ大丈夫（グレー枠） |
+| `.unknown` | purchasedAt/shelfDays が両方 null かつ expires_at もなし | 非表示 |
 
 ---
 

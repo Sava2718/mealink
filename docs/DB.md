@@ -26,6 +26,7 @@
 - `name` TEXT
 - `category` TEXT
 - `unit` TEXT
+- `default_shelf_days` INTEGER (nullable) — 未開封・冷蔵想定の標準日持ち日数。nullは目安計算の対象外
 - `created_at` TIMESTAMP
 
 ### inventory
@@ -34,7 +35,8 @@
 - `ingredients_id` UUID (Foreign Key to ingredients.id) ⚠️ Note: plural "ingredients_id"
 - `quantity` NUMERIC
 - `unit` TEXT
-- `expires_at` TIMESTAMP
+- `expires_at` TIMESTAMP (nullable) — 任意の上書き期限。入力時はこちらを優先
+- `purchased_at` DATE not null default current_date — 購入日。在庫追加時に自動設定
 - `updated_at` TIMESTAMP
 - `created_at` TIMESTAMP
 

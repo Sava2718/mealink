@@ -56,6 +56,8 @@ struct InventoryItem: Identifiable, Equatable {
     let alert: Bool
     let expiresAt: String?
     let location: String?
+    let purchasedAt: String?
+    let defaultShelfDays: Int?
 
     init(
         id: UUID = UUID(),
@@ -67,7 +69,9 @@ struct InventoryItem: Identifiable, Equatable {
         category: String,
         alert: Bool = false,
         expiresAt: String? = nil,
-        location: String? = nil
+        location: String? = nil,
+        purchasedAt: String? = nil,
+        defaultShelfDays: Int? = nil
     ) {
         self.id = id
         self.ingredientId = ingredientId
@@ -79,6 +83,12 @@ struct InventoryItem: Identifiable, Equatable {
         self.alert = alert
         self.expiresAt = expiresAt
         self.location = location
+        self.purchasedAt = purchasedAt
+        self.defaultShelfDays = defaultShelfDays
+    }
+
+    var freshnessLevel: FreshnessLevel {
+        FreshnessEstimator.level(purchasedAt: purchasedAt, defaultShelfDays: defaultShelfDays, expiresAt: expiresAt)
     }
 }
 
@@ -91,9 +101,15 @@ struct AggregatedInventoryItem: Identifiable, Equatable {
     let emoji: String
     let category: String
     let recordCount: Int            // Number of individual records
-    let earliestExpiry: String?     // Soonest expiration date
-    let alert: Bool                 // True if expiring soon
+    let earliestExpiry: String?     // Soonest expiration date (手入力 expires_at)
+    let alert: Bool                 // True if expiring/freshness is soon or worse
     let records: [InventoryItem]    // Individual records for detail view
+    let purchasedAt: String?        // 最も古い購入日（最リスクレコード基準）
+    let defaultShelfDays: Int?      // 食材マスタの標準日持ち日数
+
+    var freshnessLevel: FreshnessLevel {
+        FreshnessEstimator.level(purchasedAt: purchasedAt, defaultShelfDays: defaultShelfDays, expiresAt: earliestExpiry)
+    }
 }
 
 struct MealLog: Identifiable {

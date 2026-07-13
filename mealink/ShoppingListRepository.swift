@@ -270,6 +270,7 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
         let targets = activeItems.filter { $0.isChecked && $0.ingredientId != nil && selectedIds.contains($0.id) }
         guard !targets.isEmpty else { return 0 }
 
+        let today = DateFormatterUtil.todayString()
         let inventoryRows = targets.compactMap { item -> ShoppingInventoryInsertPayload? in
             guard let ingredientId = item.ingredientId else { return nil }
             return ShoppingInventoryInsertPayload(
@@ -279,7 +280,8 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
                 unit: item.unit,
                 expires_at: nil,
                 location: defaultLocation,
-                user_id: uid
+                user_id: uid,
+                purchased_at: today
             )
         }
 
@@ -396,5 +398,6 @@ private struct ShoppingInventoryInsertPayload: Encodable {
     let expires_at: String?
     let location: String
     let user_id: UUID
+    let purchased_at: String
 }
 #endif
