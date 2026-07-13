@@ -8,6 +8,7 @@ struct MyRecipesView: View {
     @StateObject private var viewModel = MyRecipesViewModel()
     @State private var selectedMode: Mode = .recipes
     @State private var selectedRecipe: SavedMyRecipeItem?
+    @State private var recipeToDelete: SavedMyRecipeItem?
 
     enum Mode: String, CaseIterable, Identifiable {
         case recipes = "マイレシピ"
@@ -21,6 +22,20 @@ struct MyRecipesView: View {
             content
         }
         .interactiveSwipeBack(isEnabled: selectedRecipe == nil, onDismiss: close)
+        .alert("マイレシピを削除", isPresented: Binding(
+            get: { recipeToDelete != nil },
+            set: { if !$0 { recipeToDelete = nil } }
+        )) {
+            Button("削除", role: .destructive) {
+                if let recipe = recipeToDelete {
+                    Task { await viewModel.deleteRecipe(id: recipe.id) }
+                    recipeToDelete = nil
+                }
+            }
+            Button("キャンセル", role: .cancel) { recipeToDelete = nil }
+        } message: {
+            Text("「\(recipeToDelete?.title ?? "")」を削除しますか？この操作は取り消せません。")
+        }
         .sheet(item: $viewModel.selectedDateItem) { dateItem in
             CookingHistoryDateSheet(
                 dateString: dateItem.dateString,
@@ -145,6 +160,13 @@ struct MyRecipesView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                recipeToDelete = recipe
+                            } label: {
+                                Label("削除", systemImage: "trash")
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 22)
@@ -308,6 +330,16 @@ final class MyRecipesViewModel: ObservableObject {
             errorMessage = "調理履歴の読み込みに失敗しました: \(error.localizedDescription)"
         }
         isLoading = false
+    }
+
+    func deleteRecipe(id: UUID) async {
+        guard let repo = myRecipeRepository else { return }
+        do {
+            try await repo.deleteRecipe(id: id)
+            savedRecipes.removeAll { $0.id == id }
+        } catch {
+            errorMessage = "削除に失敗しました: \(error.localizedDescription)"
+        }
     }
 
     func events(for dateString: String) -> [CookingEventItem] {

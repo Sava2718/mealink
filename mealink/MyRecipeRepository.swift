@@ -121,6 +121,16 @@ final class MyRecipeRepository {
         return row.id
     }
 
+    func deleteRecipe(id: UUID) async throws {
+        let uid = try requireUserId()
+        try await client
+            .from("my_recipes")
+            .delete()
+            .eq("id", value: id.uuidString)
+            .eq("user_id", value: uid.uuidString)
+            .execute()
+    }
+
     func fetchSavedRecipes(limit: Int = 80) async throws -> [SavedMyRecipeItem] {
         let uid = try requireUserId()
         let response = try await client
