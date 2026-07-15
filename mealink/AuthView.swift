@@ -363,8 +363,30 @@ private struct EmailAuthView: View {
                 infoMessage = "確認メールが届いている場合は、メール内のリンクを開いてください。"
             }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = friendlyAuthError(error, mode: mode)
         }
+    }
+
+    private func friendlyAuthError(_ error: Error, mode: EmailAuthMode) -> String {
+        if let authError = error as? AuthError {
+            return authError.localizedDescription
+        }
+        let raw = error.localizedDescription.lowercased()
+        if raw.contains("invalid login credentials") || raw.contains("invalid_credentials") || raw.contains("email not confirmed") {
+            return "メールアドレスまたはパスワードが違います"
+        }
+        if raw.contains("user already registered") || raw.contains("already been registered") {
+            return "このメールアドレスはすでに登録されています"
+        }
+        if raw.contains("rate limit") || raw.contains("too many requests") {
+            return "しばらく時間をおいてから再度お試しください"
+        }
+        if raw.contains("network") || raw.contains("connection") || raw.contains("offline") {
+            return "ネットワークに接続できません。通信状況を確認してください"
+        }
+        return mode == .signIn
+            ? "ログインに失敗しました。もう一度お試しください"
+            : "登録に失敗しました。もう一度お試しください"
     }
 
     private func clearAllCredentials() {
