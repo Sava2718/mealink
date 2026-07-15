@@ -223,6 +223,7 @@ struct IngredientDetailView: View {
                         ingredientId: record.ingredientId,
                         name: record.name,
                         quantityLabel: "\(QuantityFormatter.format(quantity))\(unit)",
+                        unit: unit,
                         fill: min(max(quantity / 5.0, 0), 1),
                         emoji: record.emoji,
                         category: record.category,
@@ -271,6 +272,7 @@ struct IngredientDetailView: View {
                         ingredientId: ingredient.id,
                         name: ingredient.name,
                         quantityLabel: "\(QuantityFormatter.format(quantity))\(unit)",
+                        unit: unit,
                         fill: min(max(quantity / 5.0, 0), 1),
                         emoji: ingredient.emoji,
                         category: ingredient.category,
@@ -635,7 +637,8 @@ struct EditInventoryRecordView: View {
             if let parsedQuantity = QuantityFormatter.parseQuantity(from: record.quantityLabel) {
                 quantity = QuantityFormatter.format(parsedQuantity)
             }
-            unit = UnitExtractor.extract(from: record.quantityLabel)
+            let extracted = UnitExtractor.extract(from: record.quantityLabel)
+            unit = !extracted.isEmpty ? extracted : (!record.unit.isEmpty ? record.unit : ingredient.unit)
             location = normalized(record.location ?? "冷蔵")
             expiresAt = record.expiresAt
         }
@@ -657,8 +660,9 @@ struct EditInventoryRecordView: View {
     }
 
     private func saveChanges() {
-        guard let quantityValue = Double(quantity), !unit.isEmpty else { return }
-        onSave(quantityValue, unit, normalizedLocation, expiresAt)
+        let effectiveUnit = unit.isEmpty ? ingredient.unit : unit
+        guard let quantityValue = Double(quantity) else { return }
+        onSave(quantityValue, effectiveUnit, normalizedLocation, expiresAt)
         dismiss()
     }
 }

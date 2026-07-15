@@ -112,12 +112,12 @@ final class MockDataProvider: DataProvider {
         let chickenId = UUID(uuidString: "00000000-0000-0000-0000-000000000004")!
 
         return [
-            InventoryItem(id: UUID(), ingredientId: carrotId, name: "にんじん", quantityLabel: "1本", fill: 0.4, emoji: "🥕", category: "野菜", alert: false, expiresAt: "2026-01-15", location: "冷蔵庫"),
-            InventoryItem(id: UUID(), ingredientId: carrotId, name: "にんじん", quantityLabel: "2本", fill: 0.8, emoji: "🥕", category: "野菜", alert: false, expiresAt: "2026-01-20", location: "野菜室"),
-            InventoryItem(id: UUID(), ingredientId: tomatoId, name: "トマト", quantityLabel: "2個", fill: 0.25, emoji: "🍅", category: "野菜", alert: true, expiresAt: "2026-01-12", location: "冷蔵庫"),
-            InventoryItem(id: UUID(), ingredientId: tomatoId, name: "トマト", quantityLabel: "1個", fill: 0.12, emoji: "🍅", category: "野菜", alert: false, expiresAt: "2026-01-18", location: "冷蔵庫"),
-            InventoryItem(id: UUID(), ingredientId: cabbageId, name: "キャベツ", quantityLabel: "半玉", fill: 0.6, emoji: "🥬", category: "野菜", alert: false, expiresAt: "2026-01-16", location: "野菜室"),
-            InventoryItem(id: UUID(), ingredientId: chickenId, name: "鶏むね肉", quantityLabel: "300g", fill: 0.75, emoji: "🍗", category: "肉・魚", alert: true, expiresAt: "2026-01-13", location: "冷蔵庫"),
+            InventoryItem(id: UUID(), ingredientId: carrotId, name: "にんじん", quantityLabel: "1本", unit: "本", fill: 0.4, emoji: "🥕", category: "野菜", alert: false, expiresAt: "2026-01-15", location: "冷蔵庫"),
+            InventoryItem(id: UUID(), ingredientId: carrotId, name: "にんじん", quantityLabel: "2本", unit: "本", fill: 0.8, emoji: "🥕", category: "野菜", alert: false, expiresAt: "2026-01-20", location: "野菜室"),
+            InventoryItem(id: UUID(), ingredientId: tomatoId, name: "トマト", quantityLabel: "2個", unit: "個", fill: 0.25, emoji: "🍅", category: "野菜", alert: true, expiresAt: "2026-01-12", location: "冷蔵庫"),
+            InventoryItem(id: UUID(), ingredientId: tomatoId, name: "トマト", quantityLabel: "1個", unit: "個", fill: 0.12, emoji: "🍅", category: "野菜", alert: false, expiresAt: "2026-01-18", location: "冷蔵庫"),
+            InventoryItem(id: UUID(), ingredientId: cabbageId, name: "キャベツ", quantityLabel: "半玉", unit: "玉", fill: 0.6, emoji: "🥬", category: "野菜", alert: false, expiresAt: "2026-01-16", location: "野菜室"),
+            InventoryItem(id: UUID(), ingredientId: chickenId, name: "鶏むね肉", quantityLabel: "300g", unit: "g", fill: 0.75, emoji: "🍗", category: "肉・魚", alert: true, expiresAt: "2026-01-13", location: "冷蔵庫"),
         ]
     }
 
@@ -419,6 +419,7 @@ private struct InventoryRow: Decodable {
             ingredientId: ingredients_id ?? UUID(),
             name: ingredients?.name ?? "食材ID: \(ingredients_id?.uuidString.prefix(8) ?? "unknown")",
             quantityLabel: qtyLabel,
+            unit: unit ?? ingredients?.unit ?? "",
             fill: fill,
             emoji: emojiFor(category: ingredients?.category ?? "その他"),
             category: ingredients?.category ?? "その他",

@@ -74,6 +74,7 @@ class IngredientDetailViewModel: ObservableObject {
                     ingredientId: record.ingredientId,
                     name: record.name,
                     quantityLabel: QuantityFormatter.formatWithUnit(quantity, unit: unit),
+                    unit: unit,
                     fill: min(max(quantity / 5.0, 0), 1),
                     emoji: record.emoji,
                     category: record.category,

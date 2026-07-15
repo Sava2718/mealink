@@ -50,6 +50,7 @@ struct InventoryItem: Identifiable, Equatable {
     let ingredientId: UUID
     let name: String
     let quantityLabel: String
+    let unit: String
     let fill: Double
     let emoji: String
     let category: String
@@ -64,6 +65,7 @@ struct InventoryItem: Identifiable, Equatable {
         ingredientId: UUID = UUID(),
         name: String,
         quantityLabel: String,
+        unit: String = "",
         fill: Double,
         emoji: String,
         category: String,
@@ -77,6 +79,7 @@ struct InventoryItem: Identifiable, Equatable {
         self.ingredientId = ingredientId
         self.name = name
         self.quantityLabel = quantityLabel
+        self.unit = unit
         self.fill = fill
         self.emoji = emoji
         self.category = category
