@@ -152,6 +152,14 @@ struct InventoryView: View {
             .padding(.bottom, 80)
         }
         .background(Color.bg)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 40)
+                .onEnded { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) * 1.5,
+                          abs(value.translation.width) > 60 else { return }
+                    switchCategory(by: value.translation.width < 0 ? 1 : -1)
+                }
+        )
         .refreshable { await load() }
         .task { await load() }
         .sheet(item: $selectedIngredient) { ingredient in
@@ -266,6 +274,16 @@ struct InventoryView: View {
         } catch {
             if isCancellation(error) { return }
             errorMessage = "在庫の取得に失敗しました。\n\(error.localizedDescription)"
+        }
+    }
+
+    private func switchCategory(by offset: Int) {
+        let categories = availableCategories
+        guard let currentIndex = categories.firstIndex(of: activeCategory) else { return }
+        let newIndex = max(0, min(currentIndex + offset, categories.count - 1))
+        guard newIndex != currentIndex else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            activeCategory = categories[newIndex]
         }
     }
 
