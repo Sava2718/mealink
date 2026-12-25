@@ -1647,7 +1647,12 @@ private struct ShoppingListView: View {
         do {
             let amount = Double(quantity) ?? 1
             // 候補をタップしていなくても、完全一致／正規化一致したら自動で紐づける
-            let linked = selectedIngredient ?? await exactMatchIngredient(name: name)
+            let linked: IngredientSuggestion?
+            if let selectedIngredient {
+                linked = selectedIngredient
+            } else {
+                linked = await exactMatchIngredient(name: name)
+            }
             try await repository.addItem(
                 ShoppingListInsertRequest(
                     ingredientId: linked?.id,
