@@ -28,6 +28,10 @@ final class RecipeDetailViewModel: ObservableObject {
     @Published var isCompletingCooking = false
     @Published var showIngredientEditor = false
     @Published var editableIngredients: [EditableRecipeIngredient] = []
+    @Published var showStepEditor = false
+    @Published var editableSteps: [EditableRecipeStep] = []
+    /// マイレシピに保存済みの編集済み手順（nil ならマスタ手順を表示）
+    @Published var editedSteps: [SavedMyRecipeStep]?
     @Published var personalNote = ""
     @Published var isSavingMyRecipe = false
     @Published var myRecipeSavedToast = false
@@ -107,6 +111,7 @@ final class RecipeDetailViewModel: ObservableObject {
         }
         #endif
         personalNote = savedRecipe?.notes ?? ""
+        editedSteps = savedRecipe?.steps
         // 旧バージョンが空メモ保存時に書き込んだデフォルト文言はメモとして表示しない
         if personalNote == "材料を編集して保存" {
             personalNote = ""
@@ -248,7 +253,7 @@ final class RecipeDetailViewModel: ObservableObject {
         isSavingMyRecipe = true
         defer { isSavingMyRecipe = false }
         do {
-            _ = try await myRecipeRepo.saveEditedRecipe(recipe: recipe, ingredients: cleaned, notes: personalNote)
+            _ = try await myRecipeRepo.saveEditedRecipe(recipe: recipe, ingredients: cleaned, notes: personalNote, steps: editedStepsAsEditable)
             showIngredientEditor = false
             myRecipeSavedToast = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
@@ -256,6 +261,96 @@ final class RecipeDetailViewModel: ObservableObject {
             }
         } catch {
             errorMessage = "マイレシピへの保存に失敗しました: \(error.localizedDescription)"
+        }
+        #else
+        errorMessage = "マイレシピ機能が利用できません"
+        #endif
+    }
+
+    private var editedStepsAsEditable: [EditableRecipeStep]? {
+        editedSteps?.map { EditableRecipeStep(title: $0.title, description: $0.description, tips: $0.tips ?? "") }
+    }
+
+    func openStepEditor() async {
+        guard let recipe else { return }
+        if let editedSteps {
+            editableSteps = editedSteps.map {
+                EditableRecipeStep(title: $0.title, description: $0.description, tips: $0.tips ?? "")
+            }
+        } else {
+            #if canImport(Supabase)
+            let masterSteps = (try? await RecipeStepRepository()?.fetchRecipeSteps(recipeId: recipe.id)) ?? []
+            editableSteps = masterSteps.map {
+                EditableRecipeStep(title: $0.title, description: $0.description, tips: $0.tips ?? "")
+            }
+            #else
+            editableSteps = []
+            #endif
+        }
+        if editableSteps.isEmpty {
+            editableSteps = [EditableRecipeStep(title: "", description: "")]
+        }
+        showStepEditor = true
+    }
+
+    func addEditableStep() {
+        editableSteps.append(EditableRecipeStep(title: "", description: ""))
+    }
+
+    func removeEditableStep(id: UUID) {
+        editableSteps.removeAll { $0.id == id }
+    }
+
+    func moveEditableStep(id: UUID, offset: Int) {
+        guard let index = editableSteps.firstIndex(where: { $0.id == id }) else { return }
+        let target = index + offset
+        guard editableSteps.indices.contains(target) else { return }
+        editableSteps.swapAt(index, target)
+    }
+
+    func saveStepsToMyRecipes() async {
+        guard let recipe else { return }
+        guard !isSavingMyRecipe else { return }
+        let cleaned = editableSteps.filter {
+            !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !$0.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard !cleaned.isEmpty else {
+            errorMessage = "手順を1つ以上入力してください"
+            return
+        }
+        let ingredients = recipe.ingredients.map {
+            EditableRecipeIngredient(
+                ingredientId: $0.ingredientId,
+                name: $0.name,
+                amountText: $0.requiredAmount.map { QuantityFormatter.format($0) } ?? "",
+                unit: $0.requiredUnit
+            )
+        }
+
+        #if canImport(Supabase)
+        guard let myRecipeRepo else {
+            errorMessage = "マイレシピ機能が利用できません"
+            return
+        }
+        isSavingMyRecipe = true
+        defer { isSavingMyRecipe = false }
+        do {
+            _ = try await myRecipeRepo.saveEditedRecipe(recipe: recipe, ingredients: ingredients, notes: personalNote, steps: cleaned)
+            editedSteps = cleaned.map {
+                SavedMyRecipeStep(
+                    title: $0.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                    description: $0.description.trimmingCharacters(in: .whitespacesAndNewlines),
+                    tips: $0.tips.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0.tips.trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+            }
+            showStepEditor = false
+            myRecipeSavedToast = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                self?.myRecipeSavedToast = false
+            }
+        } catch {
+            errorMessage = "手順の保存に失敗しました: \(error.localizedDescription)"
         }
         #else
         errorMessage = "マイレシピ機能が利用できません"
@@ -282,7 +377,7 @@ final class RecipeDetailViewModel: ObservableObject {
         isSavingMyRecipe = true
         defer { isSavingMyRecipe = false }
         do {
-            _ = try await myRecipeRepo.saveEditedRecipe(recipe: recipe, ingredients: ingredients, notes: personalNote)
+            _ = try await myRecipeRepo.saveEditedRecipe(recipe: recipe, ingredients: ingredients, notes: personalNote, steps: editedStepsAsEditable)
             myRecipeSavedToast = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                 self?.myRecipeSavedToast = false

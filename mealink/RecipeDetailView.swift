@@ -57,6 +57,8 @@ struct RecipeDetailView: View, Hashable {
                         CTASection(viewModel: viewModel)
                         RecipeStepsView(
                             recipeId: recipe.id,
+                            customSteps: viewModel.editedSteps,
+                            onEditSteps: { Task { await viewModel.openStepEditor() } },
                             onComplete: {
                                 viewModel.showCookedConfirmation = true
                             }
@@ -116,6 +118,9 @@ struct RecipeDetailView: View, Hashable {
         }
         .sheet(isPresented: $viewModel.showIngredientEditor) {
             IngredientEditorSheet(viewModel: viewModel)
+        }
+        .sheet(isPresented: $viewModel.showStepEditor) {
+            StepEditorSheet(viewModel: viewModel)
         }
         .task { await viewModel.loadRecipeDetail(recipeId: recipeId, savedRecipe: savedRecipe) }
     }
@@ -888,5 +893,174 @@ struct RoundedCorner: Shape {
 extension View {
     func cornerRadius(radius: CGFloat, corners: UIRectCorner) -> some View {
         clipShape(RoundedCorner(radius: radius, corners: corners))
+    }
+}
+
+
+private struct StepEditorSheet: View {
+    @ObservedObject var viewModel: RecipeDetailViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        EyebrowText(text: "Edit steps")
+                        Text("手順を自分用に変える")
+                            .font(.custom("HiraMinProN-W6", size: 22))
+                            .foregroundStyle(Color.ink)
+                        Text("マスタの手順は変わらず、マイレシピ側に保存されます。")
+                            .font(Typography.caption)
+                            .foregroundStyle(Color.sub)
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 28)
+                    .padding(.bottom, 18)
+
+                    VStack(spacing: 0) {
+                        ForEach(Array(viewModel.editableSteps.enumerated()), id: \.element.id) { index, step in
+                            EditableStepRow(
+                                index: index,
+                                step: binding(for: step.id),
+                                canMoveUp: index > 0,
+                                canMoveDown: index < viewModel.editableSteps.count - 1,
+                                onMoveUp: { viewModel.moveEditableStep(id: step.id, offset: -1) },
+                                onMoveDown: { viewModel.moveEditableStep(id: step.id, offset: 1) },
+                                onDelete: { viewModel.removeEditableStep(id: step.id) }
+                            )
+                            .padding(.horizontal, 22)
+                            HairlineView()
+                        }
+                    }
+
+                    Button {
+                        viewModel.addEditableStep()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("手順を追加")
+                                .font(.system(size: 13, weight: .regular))
+                        }
+                        .foregroundStyle(Color.ink)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 18)
+
+                    Button {
+                        Task { await viewModel.saveStepsToMyRecipes() }
+                    } label: {
+                        if viewModel.isSavingMyRecipe {
+                            ProgressView().tint(Color.bg)
+                        } else {
+                            Text("マイレシピに保存")
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(viewModel.isSavingMyRecipe)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 22)
+                    .padding(.bottom, 40)
+                }
+            }
+            .background(Color.bg)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("閉じる") { dismiss() }
+                        .foregroundStyle(Color.ink)
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func binding(for id: UUID) -> Binding<EditableRecipeStep> {
+        Binding(
+            get: { viewModel.editableSteps.first(where: { $0.id == id }) ?? EditableRecipeStep(title: "", description: "") },
+            set: { newValue in
+                if let index = viewModel.editableSteps.firstIndex(where: { $0.id == id }) {
+                    viewModel.editableSteps[index] = newValue
+                }
+            }
+        )
+    }
+}
+
+private struct EditableStepRow: View {
+    let index: Int
+    @Binding var step: EditableRecipeStep
+    let canMoveUp: Bool
+    let canMoveDown: Bool
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                EyebrowText(text: "Step \(index + 1)")
+                Spacer()
+                Button(action: onMoveUp) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 13, weight: .light))
+                        .foregroundStyle(Color.muted)
+                        .frame(width: 30, height: 30)
+                }
+                .disabled(!canMoveUp)
+                .opacity(canMoveUp ? 1 : 0.35)
+                Button(action: onMoveDown) {
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: 13, weight: .light))
+                        .foregroundStyle(Color.muted)
+                        .frame(width: 30, height: 30)
+                }
+                .disabled(!canMoveDown)
+                .opacity(canMoveDown ? 1 : 0.35)
+                Button(action: onDelete) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 14, weight: .light))
+                        .foregroundStyle(Color.clay)
+                        .frame(width: 30, height: 30)
+                }
+            }
+
+            TextField("手順のタイトル", text: $step.title)
+                .font(.custom("HiraMinProN-W6", size: 16))
+                .foregroundStyle(Color.ink)
+                .padding(.bottom, 8)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                }
+
+            TextEditor(text: $step.description)
+                .font(Typography.bodySerifSm)
+                .foregroundStyle(Color.ink)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 64)
+                .padding(10)
+                .background(Color.surfaceSunken)
+                .overlay(
+                    RoundedRectangle(cornerRadius: CornerRadius.v2)
+                        .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                )
+
+            TextField("コツ（任意）", text: $step.tips)
+                .font(Typography.bodySerifSm)
+                .foregroundStyle(Color.ink)
+                .padding(.bottom, 8)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.hairlineStrong).frame(height: 0.5)
+                }
+        }
+        .padding(.vertical, 16)
     }
 }

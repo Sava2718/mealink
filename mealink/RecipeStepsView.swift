@@ -2,14 +2,24 @@ import SwiftUI
 
 struct RecipeStepsView: View {
     let recipeId: UUID
+    /// マイレシピに保存済みの編集済み手順。nil ならマスタ手順を取得する
+    let customSteps: [SavedMyRecipeStep]?
+    let onEditSteps: (() -> Void)?
     let onComplete: () -> Void
 
     @State private var steps: [RecipeStep] = []
     @State private var isLoading = false
     @State private var activeStepIndex = 0
 
-    init(recipeId: UUID, onComplete: @escaping () -> Void = {}) {
+    init(
+        recipeId: UUID,
+        customSteps: [SavedMyRecipeStep]? = nil,
+        onEditSteps: (() -> Void)? = nil,
+        onComplete: @escaping () -> Void = {}
+    ) {
         self.recipeId = recipeId
+        self.customSteps = customSteps
+        self.onEditSteps = onEditSteps
         self.onComplete = onComplete
     }
 
@@ -48,7 +58,7 @@ struct RecipeStepsView: View {
             }
         }
         .background(Color.bg)
-        .task {
+        .task(id: customSteps) {
             await loadSteps()
         }
     }
@@ -60,9 +70,16 @@ struct RecipeStepsView: View {
             Spacer()
 
             if !steps.isEmpty {
-                Text("作り方")
+                Text(customSteps == nil ? "作り方" : "作り方（自分用）")
                     .font(Typography.captionSemibold)
                     .foregroundStyle(Color.sub)
+            }
+
+            if let onEditSteps {
+                Button("手順を編集", action: onEditSteps)
+                    .font(Typography.captionSemibold)
+                    .foregroundStyle(Color.ink)
+                    .padding(.leading, 14)
             }
         }
         .padding(.horizontal, 22)
@@ -273,6 +290,21 @@ struct RecipeStepsView: View {
     }
 
     private func loadSteps() async {
+        if let customSteps {
+            steps = customSteps.enumerated().map { index, step in
+                RecipeStep(
+                    id: UUID(),
+                    recipeId: recipeId,
+                    stepNumber: index + 1,
+                    title: step.title,
+                    description: step.description,
+                    durationSeconds: nil,
+                    tips: step.tips
+                )
+            }
+            activeStepIndex = 0
+            return
+        }
         guard let repo = RecipeStepRepository() else { return }
         isLoading = true
         defer { isLoading = false }

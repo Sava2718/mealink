@@ -26,6 +26,26 @@ struct EditableRecipeIngredient: Identifiable, Hashable {
     }
 }
 
+struct EditableRecipeStep: Identifiable, Hashable {
+    let id: UUID
+    var title: String
+    var description: String
+    var tips: String
+
+    init(id: UUID = UUID(), title: String, description: String, tips: String = "") {
+        self.id = id
+        self.title = title
+        self.description = description
+        self.tips = tips
+    }
+}
+
+struct SavedMyRecipeStep: Hashable, Codable {
+    let title: String
+    let description: String
+    let tips: String?
+}
+
 struct SavedMyRecipeItem: Identifiable, Hashable, Decodable {
     let id: UUID
     let sourceRecipeId: UUID?
@@ -33,6 +53,7 @@ struct SavedMyRecipeItem: Identifiable, Hashable, Decodable {
     let servings: Double
     let ingredients: [SavedMyRecipeIngredient]
     let notes: String?
+    var steps: [SavedMyRecipeStep]? = nil
     let createdAt: String
 
     var ingredientSummary: String {
@@ -48,6 +69,7 @@ struct SavedMyRecipeItem: Identifiable, Hashable, Decodable {
         case servings
         case ingredients
         case notes
+        case steps
         case createdAt = "created_at"
     }
 }
@@ -77,7 +99,7 @@ final class MyRecipeRepository {
         self.client = client
     }
 
-    func saveEditedRecipe(recipe: RecipeDetail, ingredients: [EditableRecipeIngredient], notes: String? = nil) async throws -> UUID {
+    func saveEditedRecipe(recipe: RecipeDetail, ingredients: [EditableRecipeIngredient], notes: String? = nil, steps: [EditableRecipeStep]? = nil) async throws -> UUID {
         let uid = try requireUserId()
         let rows = ingredients
             .map { ingredient in
@@ -98,6 +120,8 @@ final class MyRecipeRepository {
             let servings: Double
             let ingredients: [MyRecipeIngredientPayload]
             let notes: String?
+            // nil のときは送らない（既存の編集済み手順を消さない／カラム未追加でも材料・メモ保存を壊さない）
+            let steps: [SavedMyRecipeStep]?
         }
 
         let payload = Payload(
@@ -106,7 +130,14 @@ final class MyRecipeRepository {
             title: recipe.name,
             servings: Double(recipe.servings ?? AppSettings.currentDefaultServings),
             ingredients: rows,
-            notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+            notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
+            steps: steps?.map {
+                SavedMyRecipeStep(
+                    title: $0.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                    description: $0.description.trimmingCharacters(in: .whitespacesAndNewlines),
+                    tips: $0.tips.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+                )
+            }.filter { !$0.title.isEmpty || !$0.description.isEmpty }
         )
 
         // すでに同じレシピが保存済みの場合は上書き更新する
@@ -133,28 +164,50 @@ final class MyRecipeRepository {
 
     func fetchSavedRecipe(sourceRecipeId: UUID) async throws -> SavedMyRecipeItem? {
         let uid = try requireUserId()
-        let response = try await client
-            .from("my_recipes")
-            .select("id,source_recipe_id,title,servings,ingredients,notes,created_at")
-            .eq("user_id", value: uid.uuidString)
-            .eq("source_recipe_id", value: sourceRecipeId.uuidString)
-            .limit(1)
-            .execute()
-
-        return try JSONDecoderUtil.decode([SavedMyRecipeItem].self, from: response.data).first
+        do {
+            let response = try await client
+                .from("my_recipes")
+                .select("id,source_recipe_id,title,servings,ingredients,notes,steps,created_at")
+                .eq("user_id", value: uid.uuidString)
+                .eq("source_recipe_id", value: sourceRecipeId.uuidString)
+                .limit(1)
+                .execute()
+            return try JSONDecoderUtil.decode([SavedMyRecipeItem].self, from: response.data).first
+        } catch {
+            // steps カラム未追加（マイグレーション未適用）の環境では手順なしで読む
+            let response = try await client
+                .from("my_recipes")
+                .select("id,source_recipe_id,title,servings,ingredients,notes,created_at")
+                .eq("user_id", value: uid.uuidString)
+                .eq("source_recipe_id", value: sourceRecipeId.uuidString)
+                .limit(1)
+                .execute()
+            return try JSONDecoderUtil.decode([SavedMyRecipeItem].self, from: response.data).first
+        }
     }
 
     func fetchSavedRecipes(limit: Int = 80) async throws -> [SavedMyRecipeItem] {
         let uid = try requireUserId()
-        let response = try await client
-            .from("my_recipes")
-            .select("id,source_recipe_id,title,servings,ingredients,notes,created_at")
-            .eq("user_id", value: uid.uuidString)
-            .order("created_at", ascending: false)
-            .limit(limit)
-            .execute()
-
-        return try JSONDecoderUtil.decode([SavedMyRecipeItem].self, from: response.data)
+        do {
+            let response = try await client
+                .from("my_recipes")
+                .select("id,source_recipe_id,title,servings,ingredients,notes,steps,created_at")
+                .eq("user_id", value: uid.uuidString)
+                .order("created_at", ascending: false)
+                .limit(limit)
+                .execute()
+            return try JSONDecoderUtil.decode([SavedMyRecipeItem].self, from: response.data)
+        } catch {
+            // steps カラム未追加（マイグレーション未適用）の環境では手順なしで読む
+            let response = try await client
+                .from("my_recipes")
+                .select("id,source_recipe_id,title,servings,ingredients,notes,created_at")
+                .eq("user_id", value: uid.uuidString)
+                .order("created_at", ascending: false)
+                .limit(limit)
+                .execute()
+            return try JSONDecoderUtil.decode([SavedMyRecipeItem].self, from: response.data)
+        }
     }
 
     private func requireUserId() throws -> UUID {
