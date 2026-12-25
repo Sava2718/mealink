@@ -106,7 +106,7 @@ final class MyRecipeRepository {
             title: recipe.name,
             servings: Double(recipe.servings ?? AppSettings.currentDefaultServings),
             ingredients: rows,
-            notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "材料を編集して保存"
+            notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         )
 
         // すでに同じレシピが保存済みの場合は上書き更新する
@@ -129,6 +129,19 @@ final class MyRecipeRepository {
             .eq("id", value: id.uuidString)
             .eq("user_id", value: uid.uuidString)
             .execute()
+    }
+
+    func fetchSavedRecipe(sourceRecipeId: UUID) async throws -> SavedMyRecipeItem? {
+        let uid = try requireUserId()
+        let response = try await client
+            .from("my_recipes")
+            .select("id,source_recipe_id,title,servings,ingredients,notes,created_at")
+            .eq("user_id", value: uid.uuidString)
+            .eq("source_recipe_id", value: sourceRecipeId.uuidString)
+            .limit(1)
+            .execute()
+
+        return try JSONDecoderUtil.decode([SavedMyRecipeItem].self, from: response.data).first
     }
 
     func fetchSavedRecipes(limit: Int = 80) async throws -> [SavedMyRecipeItem] {
