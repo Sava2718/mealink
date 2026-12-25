@@ -1173,6 +1173,12 @@ private struct ShoppingListView: View {
     @State private var editingItem: ShoppingListItem?
     @State private var undoState: ShoppingUndoState?
     @State private var undoDismissTask: Task<Void, Never>?
+    /// 追加フォームの食品／非食品区分（デフォルトは食品）
+    @State private var isFoodInput = true
+    /// ユーザーが区分トグルを手動で切り替えたか（辞書による自動反映で上書きしないため）
+    @State private var hasManuallySelectedFoodKind = false
+    /// ユーザー辞書のキャッシュ（正規化名 → 食品かどうか）。トグル初期値の自動反映に使う
+    @State private var dictionaryIsFoodByKey: [String: Bool] = [:]
     @State private var finishClassifications: [ShoppingFinishClassification] = []
     @State private var showFinishSheet = false
     @State private var isPreparingFinish = false
@@ -1226,17 +1232,8 @@ private struct ShoppingListView: View {
                 } else {
                     todoSummary
                     bulkActionsSection
-                    if !uncheckedFoodItems.isEmpty {
-                        shoppingItemsSection(title: "食材", items: uncheckedFoodItems)
-                    }
-                    if !uncheckedOtherItems.isEmpty {
-                        shoppingItemsSection(title: "その他", items: uncheckedOtherItems)
-                            .padding(.top, uncheckedFoodItems.isEmpty ? 0 : 18)
-                    }
-                    if !checkedItems.isEmpty {
-                        shoppingItemsSection(title: "チェック済み", items: checkedItems)
-                            .padding(.top, 18)
-                    }
+                    // チェックしても移動しないよう、セクション分けせず1つのリストで表示する
+                    shoppingItemsSection(title: "リスト", items: orderedItems)
                 }
             }
             .padding(.top, Spacing.xl)
@@ -1304,19 +1301,7 @@ private struct ShoppingListView: View {
     }
 
     private var foodItems: [ShoppingListItem] {
-        orderedItems.filter { $0.ingredientId != nil }
-    }
-
-    private var otherItems: [ShoppingListItem] {
-        orderedItems.filter { $0.ingredientId == nil }
-    }
-
-    private var uncheckedFoodItems: [ShoppingListItem] {
-        foodItems.filter { !$0.isChecked }
-    }
-
-    private var uncheckedOtherItems: [ShoppingListItem] {
-        otherItems.filter { !$0.isChecked }
+        orderedItems.filter { $0.isFood == true || $0.ingredientId != nil }
     }
 
     private var checkedItems: [ShoppingListItem] {
@@ -1405,7 +1390,7 @@ private struct ShoppingListView: View {
             EyebrowText(text: "Add item")
             HStack(alignment: .bottom, spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField("食材名", text: $ingredientName)
+                    TextField("品名", text: $ingredientName)
                         .font(Typography.bodySerif)
                         .foregroundStyle(Color.ink)
                         .onChange(of: ingredientName) { _, newValue in
@@ -1448,6 +1433,16 @@ private struct ShoppingListView: View {
                 .opacity(ingredientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
             }
 
+            // 食品／非食品の区分。選ばなくても追加でき、デフォルトは食品
+            HStack(spacing: 8) {
+                foodKindButton(title: "食品", isFood: true)
+                foodKindButton(title: "非食品", isFood: false)
+                Spacer()
+                Text(isFoodInput ? "買い物完了時に在庫へ追加されます" : "在庫には追加されません")
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.muted)
+            }
+
             if !suggestions.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(suggestions.prefix(4)) { suggestion in
@@ -1479,6 +1474,26 @@ private struct ShoppingListView: View {
         }
         .padding(.horizontal, 22)
         .padding(.bottom, 18)
+    }
+
+    private func foodKindButton(title: String, isFood: Bool) -> some View {
+        let isSelected = isFoodInput == isFood
+        return Button {
+            isFoodInput = isFood
+            hasManuallySelectedFoodKind = true
+        } label: {
+            Text(title)
+                .font(Typography.captionSemibold)
+                .foregroundStyle(isSelected ? Color.bg : Color.sub)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(isSelected ? Color.ink : Color.clear)
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(isSelected ? Color.ink : Color.hairlineStrong, lineWidth: 0.5)
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     private var todoSummary: some View {
@@ -1529,18 +1544,31 @@ private struct ShoppingListView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+        // 辞書が読めなくても買い物リスト自体は使えるようにする
+        if let dictionary = try? await repository.fetchUserItemDictionary() {
+            var byKey: [String: Bool] = [:]
+            for entry in dictionary {
+                byKey[entry.normalizedName] = entry.isFood
+            }
+            dictionaryIsFoodByKey = byKey
+        }
     }
 
     private func toggleChecked(_ item: ShoppingListItem) {
-        // チェックは通常の TODO リストとして扱う。在庫への追加は
-        // 買い物完了（チェック済みの削除）時にまとめて行う
+        // チェックは通常の TODO リストとして扱う。その場で付くだけで
+        // 並び順・セクションは変わらない。在庫への追加は買い物完了時にまとめて行う
+        let nextChecked = !item.isChecked
+        if let index = items.firstIndex(where: { $0.id == item.id }) {
+            items[index].checkedAt = nextChecked ? ISO8601DateFormatter().string(from: Date()) : nil
+        }
         Task {
             guard let repository else { return }
             do {
-                try await repository.updateChecked(id: item.id, isChecked: !item.isChecked)
-                await reload()
+                try await repository.updateChecked(id: item.id, isChecked: nextChecked)
+                await onChanged()
             } catch {
                 await MainActor.run { errorMessage = error.localizedDescription }
+                await reload()
             }
         }
     }
@@ -1587,6 +1615,15 @@ private struct ShoppingListView: View {
     private func onIngredientNameChanged(_ text: String) {
         selectedIngredient = nil
         successMessage = nil
+        // 辞書に覚えている文字列なら、区分トグルの初期値に反映する
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            hasManuallySelectedFoodKind = false
+            isFoodInput = true
+        } else if !hasManuallySelectedFoodKind,
+                  let remembered = dictionaryIsFoodByKey[trimmed.ingredientMatchKey()] {
+            isFoodInput = remembered
+        }
         guard let inventoryRepository else { return }
         let keyword = text.trimmingCharacters(in: .whitespacesAndNewlines)
         searchTask?.cancel()
@@ -1609,6 +1646,8 @@ private struct ShoppingListView: View {
     private func selectSuggestion(_ suggestion: IngredientSuggestion) {
         searchTask?.cancel()
         selectedIngredient = suggestion
+        isFoodInput = true
+        hasManuallySelectedFoodKind = true
         ingredientName = suggestion.name
         unit = suggestion.unit ?? unit
         suggestions = []
@@ -1628,28 +1667,45 @@ private struct ShoppingListView: View {
 
         do {
             let amount = Double(quantity) ?? 1
-            // 候補をタップしていなくても、完全一致／正規化一致したら自動で紐づける
+            let isFood = isFoodInput
+            // 食品のときだけ、候補をタップしていなくても完全一致／正規化一致で自動で紐づける
             let linked: IngredientSuggestion?
-            if let selectedIngredient {
+            if !isFood {
+                linked = nil
+            } else if let selectedIngredient {
                 linked = selectedIngredient
             } else {
                 linked = await exactMatchIngredient(name: name)
             }
+            let savedName = linked?.name ?? name
             try await repository.addItem(
                 ShoppingListInsertRequest(
                     ingredientId: linked?.id,
-                    name: linked?.name ?? name,
+                    name: savedName,
                     quantity: amount > 0 ? amount : 1,
                     unit: unit.isEmpty ? (linked?.unit ?? "") : unit,
                     source: "manual",
-                    sourceRecipeId: nil
+                    sourceRecipeId: nil,
+                    isFood: isFood
                 )
             )
+            // 区分の選択はユーザー辞書にも覚え、次回同じ文字列で自動反映する
+            let dictionaryKey = savedName.ingredientMatchKey()
+            dictionaryIsFoodByKey[dictionaryKey] = isFood
+            try? await repository.saveUserItemDictionary([
+                UserItemDictionaryUpsert(
+                    normalizedName: dictionaryKey,
+                    isFood: isFood,
+                    ingredientId: linked?.id
+                )
+            ])
             ingredientName = ""
             quantity = "1"
             unit = ""
             selectedIngredient = nil
             suggestions = []
+            isFoodInput = true
+            hasManuallySelectedFoodKind = false
             successMessage = "買い物リストに追加しました"
             await reload()
             try? await Task.sleep(for: .seconds(2))
@@ -1739,7 +1795,28 @@ private struct ShoppingListView: View {
         var classifications: [ShoppingFinishClassification] = []
         for item in targets {
             let key = item.name.ingredientMatchKey()
-            if let remembered = dictionaryByKey[key] {
+            if let declaredIsFood = item.isFood {
+                // 追加時に選んだ区分を最優先する。食品でマスタ未一致でも
+                // 仕分けシートでは追加側に入り、ユーザー固有食材として在庫化される
+                var ingredientId = item.ingredientId
+                var ingredientName: String?
+                var ingredientUnit: String?
+                if declaredIsFood, ingredientId == nil,
+                   let match = await exactMatchIngredient(name: item.name) {
+                    ingredientId = match.id
+                    ingredientName = match.name
+                    ingredientUnit = match.unit
+                }
+                classifications.append(
+                    ShoppingFinishClassification(
+                        item: item,
+                        ingredientId: ingredientId,
+                        ingredientName: ingredientName,
+                        ingredientUnit: ingredientUnit,
+                        isFood: declaredIsFood
+                    )
+                )
+            } else if let remembered = dictionaryByKey[key] {
                 classifications.append(
                     ShoppingFinishClassification(
                         item: item,
@@ -2062,6 +2139,18 @@ private struct ShoppingFinishSheet: View {
 
 private struct ShoppingListRow: View {
     let item: ShoppingListItem
+
+    private var rowSubtitle: String {
+        if item.isFood == false {
+            return "非食品 · 在庫には追加されません"
+        }
+        if item.ingredientId == nil {
+            return item.isFood == true
+                ? "食品 · 買い物完了時に在庫へ追加されます"
+                : "その他 · 編集から食材に紐づけできます"
+        }
+        return item.recipeText
+    }
     let onToggle: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
@@ -2095,7 +2184,7 @@ private struct ShoppingListRow: View {
                         .font(.custom("HiraMinProN-W3", size: 16))
                         .foregroundStyle(item.isChecked ? Color.muted : Color.ink)
                         .strikethrough(item.isChecked, color: Color.muted)
-                    Text(item.ingredientId == nil ? "その他 · 編集から食材に紐づけできます" : item.recipeText)
+                    Text(rowSubtitle)
                         .font(.system(size: 11))
                         .foregroundStyle(Color.sub)
                         .lineLimit(1)
