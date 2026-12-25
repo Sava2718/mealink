@@ -107,6 +107,10 @@ protocol ShoppingListRepository {
     func clearCheckedItems() async throws -> Int
     func uncheckAllItems() async throws -> Int
     func addCheckedItemsToInventory(itemIds: [UUID], defaultLocation: String) async throws -> Int
+    /// チェックと同時に1件を在庫へ追加し、追加した inventory の id を返す（Undo用）
+    func addItemToInventory(_ item: ShoppingListItem, defaultLocation: String) async throws -> UUID
+    /// addItemToInventory の取り消し（在庫行を消し、リスト項目を未チェックに戻す）
+    func undoAddItemToInventory(itemId: UUID, inventoryId: UUID) async throws
 }
 
 #if canImport(Supabase)
@@ -294,13 +298,62 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
         for item in targets {
             _ = try await client
                 .from("shopping_list_items")
-                .update(ShoppingListAddedPayload(added_to_inventory_at: now))
+                .update(ShoppingListAddedPayload(added_to_inventory_at: now, checked_at: nil))
                 .eq("id", value: item.id.uuidString)
                 .eq("user_id", value: uid.uuidString)
                 .execute()
         }
 
         return targets.count
+    }
+
+    func addItemToInventory(_ item: ShoppingListItem, defaultLocation: String = "冷蔵") async throws -> UUID {
+        let uid = try requireUserId()
+        guard let ingredientId = item.ingredientId else {
+            throw ShoppingListInventoryError.notLinkedIngredient
+        }
+        let inventoryId = UUID()
+        let row = ShoppingInventoryInsertPayload(
+            id: inventoryId,
+            ingredients_id: ingredientId,
+            quantity: item.amount,
+            unit: item.unit,
+            expires_at: nil,
+            location: defaultLocation,
+            user_id: uid,
+            purchased_at: DateFormatterUtil.todayString()
+        )
+        _ = try await client
+            .from("inventory")
+            .insert(row, returning: .minimal)
+            .execute()
+
+        let now = ISO8601DateFormatter().string(from: Date())
+        _ = try await client
+            .from("shopping_list_items")
+            .update(ShoppingListAddedPayload(added_to_inventory_at: now, checked_at: now))
+            .eq("id", value: item.id.uuidString)
+            .eq("user_id", value: uid.uuidString)
+            .execute()
+
+        return inventoryId
+    }
+
+    func undoAddItemToInventory(itemId: UUID, inventoryId: UUID) async throws {
+        let uid = try requireUserId()
+        _ = try await client
+            .from("inventory")
+            .delete()
+            .eq("id", value: inventoryId.uuidString)
+            .eq("user_id", value: uid.uuidString)
+            .execute()
+
+        _ = try await client
+            .from("shopping_list_items")
+            .update(ShoppingListAddedPayload(added_to_inventory_at: nil, checked_at: nil, clearNilFields: true))
+            .eq("id", value: itemId.uuidString)
+            .eq("user_id", value: uid.uuidString)
+            .execute()
     }
 
     private func requireUserId() throws -> UUID {
@@ -387,7 +440,40 @@ private struct ShoppingListSortPayload: Encodable {
 }
 
 private struct ShoppingListAddedPayload: Encodable {
-    let added_to_inventory_at: String
+    let added_to_inventory_at: String?
+    let checked_at: String?
+    /// true のとき nil を明示的に送る（Undoでクリアするため）。false のとき nil の項目は送らない
+    var clearNilFields: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case added_to_inventory_at
+        case checked_at
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if let added_to_inventory_at {
+            try container.encode(added_to_inventory_at, forKey: .added_to_inventory_at)
+        } else if clearNilFields {
+            try container.encodeNil(forKey: .added_to_inventory_at)
+        }
+        if let checked_at {
+            try container.encode(checked_at, forKey: .checked_at)
+        } else if clearNilFields {
+            try container.encodeNil(forKey: .checked_at)
+        }
+    }
+}
+
+enum ShoppingListInventoryError: LocalizedError {
+    case notLinkedIngredient
+
+    var errorDescription: String? {
+        switch self {
+        case .notLinkedIngredient:
+            return "食材に紐づいていない項目は在庫に追加できません"
+        }
+    }
 }
 
 private struct ShoppingInventoryInsertPayload: Encodable {

@@ -33,6 +33,18 @@ extension String {
             .replacingOccurrences(of: "ｰ", with: "")
     }
 
+    /// 食材名の表記揺れを吸収した一致判定用キー
+    /// 大小・全半角・空白・かな種別・長音・濁点/半濁点をならす
+    func ingredientMatchKey() -> String {
+        let voiced = Array("がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽゔ")
+        let unvoiced = Array("かきくけこさしすせそたちつてとはひふへほはひふへほう")
+        let devoiced = String(searchNormalized().toHiragana().removingLongVowels().map { ch in
+            if let i = voiced.firstIndex(of: ch) { return unvoiced[i] }
+            return ch
+        })
+        return devoiced
+    }
+
     // MARK: - Cuisine Normalization
 
     /// 文字列の正規化(空白トリム)

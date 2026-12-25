@@ -14,6 +14,17 @@ struct IngredientSuggestion: Identifiable, Equatable {
     let name: String
     let category: String?
     let unit: String?
+    var normalizedName: String? = nil
+    var nameKana: String? = nil
+
+    /// 入力名と完全一致／正規化一致するか（表記揺れの自動紐づけ用）
+    func matchesExactly(_ input: String) -> Bool {
+        let key = input.ingredientMatchKey()
+        guard !key.isEmpty else { return false }
+        return [name, normalizedName, nameKana]
+            .compactMap { $0 }
+            .contains { $0.ingredientMatchKey() == key }
+    }
 }
 
 struct InventoryInsertRequest: Identifiable {
@@ -49,7 +60,7 @@ func searchIngredients(keyword: String) async throws -> [IngredientSuggestion] {
 
     let response = try await client
         .from("ingredients")
-        .select("id,name,category,unit,scope,status,owner_user_id,normalized_name")
+        .select("id,name,category,unit,scope,status,owner_user_id,normalized_name,name_kana")
         .or("normalized_name.ilike.\(norm)%,name.ilike.%\(raw)%,name_kana.ilike.%\(norm)%,name_kana_plain.ilike.%\(plain)%")
         .or("and(scope.eq.master,status.eq.active),and(scope.eq.user,owner_user_id.eq.\(uid.uuidString),status.in.(active,pending))")
         .order("name", ascending: true)
@@ -77,7 +88,7 @@ private func devoiceKana(_ input: String) -> String {
         let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let dupResponse = try await client
             .from("ingredients")
-            .select("id,name,category,unit,scope,status,owner_user_id,normalized_name")
+            .select("id,name,category,unit,scope,status,owner_user_id,normalized_name,name_kana")
             .eq("scope", value: "user")
             .eq("owner_user_id", value: uid.uuidString) // クエリ条件は文字列で渡す必要がある
             .eq("normalized_name", value: normalized)
@@ -212,9 +223,10 @@ private struct IngredientRow: Decodable {
     let status: String?
     let owner_user_id: UUID?
     let normalized_name: String?
+    let name_kana: String?
 
     func toSuggestion() -> IngredientSuggestion {
-        IngredientSuggestion(id: id, name: name, category: category, unit: unit)
+        IngredientSuggestion(id: id, name: name, category: category, unit: unit, normalizedName: normalized_name, nameKana: name_kana)
     }
 }
 
