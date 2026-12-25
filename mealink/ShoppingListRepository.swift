@@ -97,6 +97,25 @@ struct ShoppingListInsertRequest {
     let sourceRecipeId: UUID?
 }
 
+/// ユーザーごとの食品／非食品の仕分け辞書（認証ユーザーに紐づけて保存し、端末を替えても引き継ぐ）
+struct UserItemDictionaryEntry: Decodable {
+    let normalizedName: String
+    let isFood: Bool
+    let ingredientId: UUID?
+
+    enum CodingKeys: String, CodingKey {
+        case normalizedName = "normalized_name"
+        case isFood = "is_food"
+        case ingredientId = "ingredient_id"
+    }
+}
+
+struct UserItemDictionaryUpsert {
+    let normalizedName: String
+    let isFood: Bool
+    let ingredientId: UUID?
+}
+
 protocol ShoppingListRepository {
     func fetchActiveItems() async throws -> [ShoppingListItem]
     func addItem(_ request: ShoppingListInsertRequest) async throws
@@ -111,6 +130,10 @@ protocol ShoppingListRepository {
     func addItemToInventory(_ item: ShoppingListItem, defaultLocation: String) async throws -> UUID
     /// addItemToInventory の取り消し（在庫行を消し、リスト項目を未チェックに戻す）
     func undoAddItemToInventory(itemId: UUID, inventoryId: UUID) async throws
+    /// 仕分け辞書の取得。テーブル未作成などで失敗した場合は呼び出し側で辞書なしとして扱う
+    func fetchUserItemDictionary() async throws -> [UserItemDictionaryEntry]
+    /// 仕分け結果を辞書へ保存する（失敗しても買い物完了自体は止めない想定）
+    func saveUserItemDictionary(_ entries: [UserItemDictionaryUpsert]) async throws
 }
 
 #if canImport(Supabase)
@@ -356,6 +379,35 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
             .execute()
     }
 
+    func fetchUserItemDictionary() async throws -> [UserItemDictionaryEntry] {
+        let uid = try requireUserId()
+        let response = try await client
+            .from("user_item_dictionary")
+            .select("normalized_name,is_food,ingredient_id")
+            .eq("user_id", value: uid.uuidString)
+            .execute()
+        return try JSONDecoderUtil.decode([UserItemDictionaryEntry].self, from: response.data)
+    }
+
+    func saveUserItemDictionary(_ entries: [UserItemDictionaryUpsert]) async throws {
+        guard !entries.isEmpty else { return }
+        let uid = try requireUserId()
+        let now = ISO8601DateFormatter().string(from: Date())
+        let payloads = entries.map {
+            UserItemDictionaryPayload(
+                user_id: uid,
+                normalized_name: $0.normalizedName,
+                is_food: $0.isFood,
+                ingredient_id: $0.ingredientId,
+                updated_at: now
+            )
+        }
+        _ = try await client
+            .from("user_item_dictionary")
+            .upsert(payloads, onConflict: "user_id,normalized_name", returning: .minimal)
+            .execute()
+    }
+
     private func requireUserId() throws -> UUID {
         guard let uid = client.auth.currentSession?.user.id else {
             throw AuthRequiredError()
@@ -474,6 +526,14 @@ enum ShoppingListInventoryError: LocalizedError {
             return "食材に紐づいていない項目は在庫に追加できません"
         }
     }
+}
+
+private struct UserItemDictionaryPayload: Encodable {
+    let user_id: UUID
+    let normalized_name: String
+    let is_food: Bool
+    let ingredient_id: UUID?
+    let updated_at: String
 }
 
 private struct ShoppingInventoryInsertPayload: Encodable {

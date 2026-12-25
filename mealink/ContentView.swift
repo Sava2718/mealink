@@ -1173,7 +1173,9 @@ private struct ShoppingListView: View {
     @State private var editingItem: ShoppingListItem?
     @State private var undoState: ShoppingUndoState?
     @State private var undoDismissTask: Task<Void, Never>?
-    @State private var showFinishConfirmation = false
+    @State private var finishClassifications: [ShoppingFinishClassification] = []
+    @State private var showFinishSheet = false
+    @State private var isPreparingFinish = false
 
     private let inventoryRepository = SupabaseInventoryRepository()
 
@@ -1255,17 +1257,18 @@ private struct ShoppingListView: View {
                 }
             )
         }
-        .confirmationDialog(
-            "買い物を完了しますか？",
-            isPresented: $showFinishConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("削除して在庫に追加", role: .destructive) {
-                Task { await finishShopping() }
-            }
-            Button("キャンセル", role: .cancel) {}
-        } message: {
-            Text(finishConfirmationMessage)
+        .sheet(isPresented: $showFinishSheet) {
+            ShoppingFinishSheet(
+                classifications: $finishClassifications,
+                isSubmitting: isLoading,
+                onCancel: { showFinishSheet = false },
+                onConfirm: {
+                    showFinishSheet = false
+                    Task { await finishShopping(classifications: finishClassifications) }
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .overlay(alignment: .bottom) {
             if let undoState {
@@ -1318,10 +1321,6 @@ private struct ShoppingListView: View {
 
     private var checkedItems: [ShoppingListItem] {
         orderedItems.filter(\.isChecked)
-    }
-
-    private var checkedFoodItems: [ShoppingListItem] {
-        foodItems.filter(\.isChecked)
     }
 
     private var remainingCount: Int {
@@ -1504,24 +1503,17 @@ private struct ShoppingListView: View {
                     .buttonStyle(ShoppingListCompactButtonStyle())
 
                     Button(role: .destructive) {
-                        showFinishConfirmation = true
+                        Task { await prepareFinishShopping() }
                     } label: {
-                        Label("削除して在庫に追加", systemImage: "trash")
+                        Label(isPreparingFinish ? "仕分け中" : "削除して在庫に追加", systemImage: "trash")
                     }
                     .buttonStyle(ShoppingListCompactButtonStyle(color: .clay))
+                    .disabled(isPreparingFinish)
                 }
                 .padding(.horizontal, 22)
                 .padding(.bottom, 18)
             }
         }
-    }
-
-    private var finishConfirmationMessage: String {
-        let otherCount = checkedCount - checkedFoodItems.count
-        if otherCount > 0 {
-            return "チェック済み\(checkedCount)件をリストから削除します。食材として認識できるものは在庫に追加し、それ以外\(otherCount)件は在庫に追加せず削除します。"
-        }
-        return "チェック済み\(checkedCount)件を在庫に追加して、リストから削除します。"
     }
 
     private func reload() async {
@@ -1727,54 +1719,151 @@ private struct ShoppingListView: View {
         }
     }
 
-    /// 買い物完了: チェック済み項目をリストから削除し、
-    /// 食材として認識できるものはまとめて在庫に追加する
-    private func finishShopping() async {
+    /// 削除前の仕分け確認を用意する。
+    /// 辞書に覚えているものは辞書を優先し、無ければ食材マスタ一致／紐づけ済みを食品側にする
+    private func prepareFinishShopping() async {
         guard let repository else { return }
         let targets = checkedItems
-        guard !targets.isEmpty else { return }
+        guard !targets.isEmpty, !isPreparingFinish else { return }
+        isPreparingFinish = true
+        errorMessage = nil
+        defer { isPreparingFinish = false }
+
+        // 辞書テーブル未作成などで読めなくても、辞書なしで仕分けできるようにする
+        let dictionary = (try? await repository.fetchUserItemDictionary()) ?? []
+        var dictionaryByKey: [String: UserItemDictionaryEntry] = [:]
+        for entry in dictionary {
+            dictionaryByKey[entry.normalizedName] = entry
+        }
+
+        var classifications: [ShoppingFinishClassification] = []
+        for item in targets {
+            let key = item.name.ingredientMatchKey()
+            if let remembered = dictionaryByKey[key] {
+                classifications.append(
+                    ShoppingFinishClassification(
+                        item: item,
+                        ingredientId: remembered.ingredientId ?? item.ingredientId,
+                        ingredientName: nil,
+                        ingredientUnit: nil,
+                        isFood: remembered.isFood
+                    )
+                )
+            } else if let ingredientId = item.ingredientId {
+                classifications.append(
+                    ShoppingFinishClassification(
+                        item: item,
+                        ingredientId: ingredientId,
+                        ingredientName: nil,
+                        ingredientUnit: nil,
+                        isFood: true
+                    )
+                )
+            } else if let match = await exactMatchIngredient(name: item.name) {
+                classifications.append(
+                    ShoppingFinishClassification(
+                        item: item,
+                        ingredientId: match.id,
+                        ingredientName: match.name,
+                        ingredientUnit: match.unit,
+                        isFood: true
+                    )
+                )
+            } else {
+                classifications.append(
+                    ShoppingFinishClassification(
+                        item: item,
+                        ingredientId: nil,
+                        ingredientName: nil,
+                        ingredientUnit: nil,
+                        isFood: false
+                    )
+                )
+            }
+        }
+        finishClassifications = classifications
+        showFinishSheet = true
+    }
+
+    /// 買い物完了: 仕分け確認で食品側になったものは在庫に追加し、
+    /// それ以外はリストから削除のみ。仕分け結果はユーザー辞書に覚える
+    private func finishShopping(classifications: [ShoppingFinishClassification]) async {
+        guard let repository else { return }
+        guard !classifications.isEmpty else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         var undoEntries: [ShoppingUndoEntry] = []
         var deletedOtherCount = 0
+        var dictionaryEntries: [UserItemDictionaryUpsert] = []
         do {
-            for item in targets {
-                var target = item
-                // 未紐づけでも完全一致／正規化一致したら自動で紐づける
-                if target.ingredientId == nil, let match = await exactMatchIngredient(name: target.name) {
-                    let linkedUnit = target.unit.isEmpty ? (match.unit ?? "") : target.unit
-                    try await repository.updateItem(
-                        id: target.id,
-                        name: match.name,
-                        quantity: target.amount,
+            for classification in classifications {
+                let item = classification.item
+                if classification.isFood {
+                    var ingredientId = classification.ingredientId
+                    var ingredientName = classification.ingredientName
+                    var ingredientUnit = classification.ingredientUnit
+                    if ingredientId == nil {
+                        // マスタに無い食品はユーザー固有食材として作成して在庫に入れる
+                        guard let inventoryRepository else {
+                            throw ShoppingListInventoryError.notLinkedIngredient
+                        }
+                        let created = try await inventoryRepository.insertUserIngredient(name: item.name)
+                        ingredientId = created.id
+                        ingredientName = created.name
+                        ingredientUnit = created.unit
+                    }
+                    guard let resolvedIngredientId = ingredientId else {
+                        throw ShoppingListInventoryError.notLinkedIngredient
+                    }
+                    let linkedName = ingredientName ?? item.name
+                    let linkedUnit = item.unit.isEmpty ? (ingredientUnit ?? "") : item.unit
+                    if item.ingredientId != resolvedIngredientId || item.name != linkedName || item.unit != linkedUnit {
+                        try await repository.updateItem(
+                            id: item.id,
+                            name: linkedName,
+                            quantity: item.amount,
+                            unit: linkedUnit,
+                            ingredientId: resolvedIngredientId
+                        )
+                    }
+                    let target = ShoppingListItem(
+                        id: item.id,
+                        ingredientId: resolvedIngredientId,
+                        name: linkedName,
+                        amount: item.amount,
                         unit: linkedUnit,
-                        ingredientId: match.id
+                        source: item.source,
+                        sourceRecipeId: item.sourceRecipeId,
+                        checkedAt: item.checkedAt,
+                        addedToInventoryAt: item.addedToInventoryAt,
+                        createdAt: item.createdAt,
+                        sortOrder: item.sortOrder
                     )
-                    target = ShoppingListItem(
-                        id: target.id,
-                        ingredientId: match.id,
-                        name: match.name,
-                        amount: target.amount,
-                        unit: linkedUnit,
-                        source: target.source,
-                        sourceRecipeId: target.sourceRecipeId,
-                        checkedAt: target.checkedAt,
-                        addedToInventoryAt: target.addedToInventoryAt,
-                        createdAt: target.createdAt,
-                        sortOrder: target.sortOrder
-                    )
-                }
-                if target.ingredientId != nil {
                     let inventoryId = try await repository.addItemToInventory(target, defaultLocation: "冷蔵")
-                    undoEntries.append(ShoppingUndoEntry(itemId: target.id, inventoryId: inventoryId))
+                    undoEntries.append(ShoppingUndoEntry(itemId: item.id, inventoryId: inventoryId))
+                    dictionaryEntries.append(
+                        UserItemDictionaryUpsert(
+                            normalizedName: item.name.ingredientMatchKey(),
+                            isFood: true,
+                            ingredientId: resolvedIngredientId
+                        )
+                    )
                 } else {
-                    // 食材に紐づかない「その他」は在庫に追加せず削除する
-                    try await repository.deleteItem(id: target.id)
+                    try await repository.deleteItem(id: item.id)
                     deletedOtherCount += 1
+                    dictionaryEntries.append(
+                        UserItemDictionaryUpsert(
+                            normalizedName: item.name.ingredientMatchKey(),
+                            isFood: false,
+                            ingredientId: classification.ingredientId
+                        )
+                    )
                 }
             }
+            // 辞書保存に失敗しても買い物完了自体は成立させる
+            try? await repository.saveUserItemDictionary(dictionaryEntries)
             await reload()
             if undoEntries.isEmpty {
                 successMessage = "\(deletedOtherCount)件のチェック済み項目を削除しました"
@@ -1784,6 +1873,8 @@ private struct ShoppingListView: View {
                 showUndo(entries: undoEntries)
             }
         } catch {
+            // 途中まで進んだ分の仕分けは覚え、追加済み分はUndoできるようにする
+            try? await repository.saveUserItemDictionary(dictionaryEntries)
             errorMessage = error.localizedDescription
             await reload()
             showUndo(entries: undoEntries)
@@ -1833,6 +1924,140 @@ private struct ShoppingUndoState {
 private struct ShoppingUndoEntry {
     let itemId: UUID
     let inventoryId: UUID
+}
+
+/// 買い物完了時の仕分け1件分
+private struct ShoppingFinishClassification: Identifiable {
+    let item: ShoppingListItem
+    let ingredientId: UUID?
+    let ingredientName: String?
+    let ingredientUnit: String?
+    var isFood: Bool
+
+    var id: UUID { item.id }
+}
+
+/// 削除前に食品／非食品を仕分ける確認シート。行タップで反転できる
+private struct ShoppingFinishSheet: View {
+    @Binding var classifications: [ShoppingFinishClassification]
+    let isSubmitting: Bool
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    private var foodClassifications: [ShoppingFinishClassification] {
+        classifications.filter(\.isFood)
+    }
+
+    private var otherClassifications: [ShoppingFinishClassification] {
+        classifications.filter { !$0.isFood }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                EyebrowText(text: "Finish shopping")
+                Text("買い物を完了しますか？")
+                    .font(.custom("HiraMinProN-W6", size: 24))
+                    .foregroundStyle(Color.ink)
+                    .padding(.top, 8)
+                Text("行をタップすると、在庫に追加するかどうかを切り替えられます。仕分けは覚えて、次回から自動で振り分けます。")
+                    .font(Typography.small)
+                    .foregroundStyle(Color.sub)
+                    .padding(.top, 8)
+                    .padding(.bottom, 22)
+
+                classificationSection(
+                    title: "在庫に追加するもの",
+                    entries: foodClassifications,
+                    emptyText: "在庫に追加するものはありません"
+                )
+                classificationSection(
+                    title: "追加しないもの",
+                    entries: otherClassifications,
+                    emptyText: "追加しないものはありません"
+                )
+                .padding(.top, 22)
+
+                HStack(spacing: 10) {
+                    Button("キャンセル", action: onCancel)
+                        .buttonStyle(ShoppingListCompactButtonStyle())
+                    Button(role: .destructive, action: onConfirm) {
+                        Label("削除して在庫に追加", systemImage: "trash")
+                    }
+                    .buttonStyle(ShoppingListCompactButtonStyle(color: .clay))
+                    .disabled(isSubmitting || classifications.isEmpty)
+                }
+                .padding(.top, 28)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 26)
+            .padding(.bottom, 32)
+        }
+        .background(Color.bg)
+    }
+
+    private func classificationSection(
+        title: String,
+        entries: [ShoppingFinishClassification],
+        emptyText: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                EyebrowText(text: title)
+                Spacer()
+                Text("\(entries.count)")
+                    .font(Typography.caption)
+                    .foregroundStyle(Color.sub)
+            }
+            .padding(.bottom, 8)
+
+            if entries.isEmpty {
+                Text(emptyText)
+                    .font(Typography.small)
+                    .foregroundStyle(Color.muted)
+                    .padding(.vertical, 12)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        if index > 0 { HairlineView() }
+                        Button {
+                            toggle(entry)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: entry.isFood ? "refrigerator" : "bag")
+                                    .font(.system(size: 15, weight: .light))
+                                    .foregroundStyle(entry.isFood ? Color.sage : Color.muted)
+                                    .frame(width: 24)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(entry.item.name)
+                                        .font(.custom("HiraMinProN-W3", size: 16))
+                                        .foregroundStyle(Color.ink)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(entry.isFood ? "食品として在庫に追加" : "在庫に追加せず削除")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(Color.sub)
+                                }
+                                Text("\(entry.item.amountText)\(entry.item.unit)")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Color.ink)
+                                Image(systemName: "arrow.up.arrow.down")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(Color.muted)
+                            }
+                            .padding(.vertical, 14)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func toggle(_ entry: ShoppingFinishClassification) {
+        guard let index = classifications.firstIndex(where: { $0.id == entry.id }) else { return }
+        classifications[index].isFood.toggle()
+    }
 }
 
 private struct ShoppingListRow: View {
