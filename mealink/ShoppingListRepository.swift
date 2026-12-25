@@ -12,6 +12,8 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
     let addedToInventoryAt: String?
     let createdAt: String?
     var sortOrder: Int
+    /// 追加時に選んだ食品／非食品の区分。未設定（旧データ・自動生成）は nil
+    var isFood: Bool?
 
     init(
         id: UUID,
@@ -24,7 +26,8 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
         checkedAt: String?,
         addedToInventoryAt: String?,
         createdAt: String?,
-        sortOrder: Int = 0
+        sortOrder: Int = 0,
+        isFood: Bool? = nil
     ) {
         self.id = id
         self.ingredientId = ingredientId
@@ -37,6 +40,7 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
         self.addedToInventoryAt = addedToInventoryAt
         self.createdAt = createdAt
         self.sortOrder = sortOrder
+        self.isFood = isFood
     }
 
     init(from decoder: Decoder) throws {
@@ -52,6 +56,7 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
         addedToInventoryAt = try container.decodeIfPresent(String.self, forKey: .addedToInventoryAt)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
+        isFood = try container.decodeIfPresent(Bool.self, forKey: .isFood)
     }
 
     var amountText: String {
@@ -85,6 +90,7 @@ struct ShoppingListItem: Identifiable, Hashable, Decodable {
         case addedToInventoryAt = "added_to_inventory_at"
         case createdAt = "created_at"
         case sortOrder = "sort_order"
+        case isFood = "is_food"
     }
 }
 
@@ -95,6 +101,8 @@ struct ShoppingListInsertRequest {
     let unit: String
     let source: String
     let sourceRecipeId: UUID?
+    /// 追加時に選んだ食品／非食品の区分。未指定は nil
+    var isFood: Bool? = nil
 }
 
 /// ユーザーごとの食品／非食品の仕分け辞書（認証ユーザーに紐づけて保存し、端末を替えても引き継ぐ）
@@ -152,7 +160,7 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
         do {
             let response = try await client
                 .from("shopping_list_items")
-                .select("id,ingredient_id,name,quantity,unit,source,source_recipe_id,checked_at,added_to_inventory_at,created_at,sort_order")
+                .select("id,ingredient_id,name,quantity,unit,source,source_recipe_id,checked_at,added_to_inventory_at,created_at,sort_order,is_food")
                 .eq("user_id", value: uid.uuidString)
                 .order("sort_order", ascending: true)
                 .order("created_at", ascending: true)
@@ -177,7 +185,8 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
             unit: request.unit,
             source: request.source,
             source_recipe_id: request.sourceRecipeId,
-            sort_order: sortOrder
+            sort_order: sortOrder,
+            is_food: request.isFood
         )
 
         do {
@@ -186,7 +195,28 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
                 .insert(payload, returning: .minimal)
                 .execute()
         } catch {
+            // is_food カラム未追加（マイグレーション未実行）の場合は区分なしで保存する。
+            // 区分はユーザー辞書側にも保存されるため、仕分け自体は辞書で判定できる
             guard isMissingSortOrderError(error) else { throw error }
+            let noFoodKindPayload = ShoppingListInsertNoFoodKindPayload(
+                user_id: uid,
+                ingredient_id: request.ingredientId,
+                name: request.name,
+                quantity: request.quantity,
+                unit: request.unit,
+                source: request.source,
+                source_recipe_id: request.sourceRecipeId,
+                sort_order: sortOrder
+            )
+            do {
+                _ = try await client
+                    .from("shopping_list_items")
+                    .insert(noFoodKindPayload, returning: .minimal)
+                    .execute()
+                return
+            } catch {
+                guard isMissingSortOrderError(error) else { throw error }
+            }
             let legacyPayload = ShoppingListLegacyInsertPayload(
                 user_id: uid,
                 ingredient_id: request.ingredientId,
@@ -443,6 +473,18 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
 }
 
 private struct ShoppingListInsertPayload: Encodable {
+    let user_id: UUID
+    let ingredient_id: UUID?
+    let name: String
+    let quantity: Double
+    let unit: String
+    let source: String
+    let source_recipe_id: UUID?
+    let sort_order: Int
+    let is_food: Bool?
+}
+
+private struct ShoppingListInsertNoFoodKindPayload: Encodable {
     let user_id: UUID
     let ingredient_id: UUID?
     let name: String
