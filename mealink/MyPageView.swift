@@ -334,11 +334,13 @@ struct MyPageSettingsView: View {
         }
         .background(Color.bg)
         .navigationBarHidden(true)
-        .confirmationDialog("ログアウトしますか？", isPresented: $showLogoutConfirm, titleVisibility: .visible) {
-            Button("ログアウト", role: .destructive) {
+        .sheet(isPresented: $showLogoutConfirm) {
+            LogoutConfirmSheet {
                 Task { await viewModel.logout() }
             }
-            Button("キャンセル", role: .cancel) {}
+            .presentationDetents([.height(240)])
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(20)
         }
         .onChange(of: notificationEnabled) { _, enabled in
             if enabled {
@@ -877,4 +879,66 @@ private struct SwipeTestView: View {
         "左方向スワイプは反応しない",
         "レスポンスが速くアニメが自然",
     ]
+}
+
+// MARK: - Logout Confirm Sheet
+
+private struct LogoutConfirmSheet: View {
+    let onConfirm: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Capsule()
+                .fill(Color.hairlineStrong)
+                .frame(width: 32, height: 3)
+                .padding(.top, 14)
+                .padding(.bottom, 24)
+
+            VStack(alignment: .leading, spacing: 6) {
+                EyebrowText(text: "Sign out")
+                Text("ログアウトしますか？")
+                    .font(.custom("HiraMinProN-W6", size: 20))
+                    .foregroundStyle(Color.ink)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 22)
+
+            Spacer()
+
+            VStack(spacing: 10) {
+                Button {
+                    dismiss()
+                    onConfirm()
+                } label: {
+                    Text("ログアウト")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.bg)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(Color.clay)
+                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    dismiss()
+                } label: {
+                    Text("キャンセル")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Color.sub)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CornerRadius.v2)
+                                .stroke(Color.hairlineStrong, lineWidth: 0.5)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 32)
+        }
+        .background(Color.bg)
+    }
 }
