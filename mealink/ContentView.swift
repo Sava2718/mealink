@@ -1173,6 +1173,7 @@ private struct ShoppingListView: View {
     @State private var editingItem: ShoppingListItem?
     @State private var undoState: ShoppingUndoState?
     @State private var undoDismissTask: Task<Void, Never>?
+    @State private var showFinishConfirmation = false
 
     private let inventoryRepository = SupabaseInventoryRepository()
 
@@ -1254,16 +1255,28 @@ private struct ShoppingListView: View {
                 }
             )
         }
+        .confirmationDialog(
+            "買い物を完了しますか？",
+            isPresented: $showFinishConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("削除して在庫に追加", role: .destructive) {
+                Task { await finishShopping() }
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text(finishConfirmationMessage)
+        }
         .overlay(alignment: .bottom) {
             if let undoState {
                 HStack(spacing: 14) {
-                    Text("「\(undoState.itemName)」を在庫に追加しました")
+                    Text("\(undoState.entries.count)件を在庫に追加しました")
                         .font(Typography.caption)
                         .foregroundStyle(Color.bg)
                         .lineLimit(1)
                     Spacer()
                     Button("取り消す") {
-                        Task { await undoAddToInventory() }
+                        Task { await undoFinishShopping() }
                     }
                     .font(Typography.captionSemibold)
                     .foregroundStyle(Color.bg)
@@ -1491,9 +1504,9 @@ private struct ShoppingListView: View {
                     .buttonStyle(ShoppingListCompactButtonStyle())
 
                     Button(role: .destructive) {
-                        Task { await clearCheckedItems() }
+                        showFinishConfirmation = true
                     } label: {
-                        Label("チェック済みを削除", systemImage: "trash")
+                        Label("削除して在庫に追加", systemImage: "trash")
                     }
                     .buttonStyle(ShoppingListCompactButtonStyle(color: .clay))
                 }
@@ -1501,6 +1514,14 @@ private struct ShoppingListView: View {
                 .padding(.bottom, 18)
             }
         }
+    }
+
+    private var finishConfirmationMessage: String {
+        let otherCount = checkedCount - checkedFoodItems.count
+        if otherCount > 0 {
+            return "チェック済み\(checkedCount)件をリストから削除します。食材として認識できるものは在庫に追加し、それ以外\(otherCount)件は在庫に追加せず削除します。"
+        }
+        return "チェック済み\(checkedCount)件を在庫に追加して、リストから削除します。"
     }
 
     private func reload() async {
@@ -1519,47 +1540,13 @@ private struct ShoppingListView: View {
     }
 
     private func toggleChecked(_ item: ShoppingListItem) {
+        // チェックは通常の TODO リストとして扱う。在庫への追加は
+        // 買い物完了（チェック済みの削除）時にまとめて行う
         Task {
             guard let repository else { return }
             do {
-                if item.isChecked {
-                    try await repository.updateChecked(id: item.id, isChecked: false)
-                    await reload()
-                    return
-                }
-                // チェックと同時に在庫へ追加する（確認シートは挟まない）
-                var target = item
-                if target.ingredientId == nil, let match = await exactMatchIngredient(name: target.name) {
-                    try await repository.updateItem(
-                        id: target.id,
-                        name: match.name,
-                        quantity: target.amount,
-                        unit: target.unit.isEmpty ? (match.unit ?? "") : target.unit,
-                        ingredientId: match.id
-                    )
-                    target = ShoppingListItem(
-                        id: target.id,
-                        ingredientId: match.id,
-                        name: match.name,
-                        amount: target.amount,
-                        unit: target.unit.isEmpty ? (match.unit ?? "") : target.unit,
-                        source: target.source,
-                        sourceRecipeId: target.sourceRecipeId,
-                        checkedAt: target.checkedAt,
-                        addedToInventoryAt: target.addedToInventoryAt,
-                        createdAt: target.createdAt,
-                        sortOrder: target.sortOrder
-                    )
-                }
-                if target.ingredientId != nil {
-                    let inventoryId = try await repository.addItemToInventory(target, defaultLocation: "冷蔵")
-                    await reload()
-                    showUndo(itemId: target.id, itemName: target.name, inventoryId: inventoryId)
-                } else {
-                    // 食材に紐づかない「その他」はチェックのみ（編集シートから紐づけ可能）
-                    try await repository.updateChecked(id: item.id, isChecked: true)
-                    await reload()
-                }
+                try await repository.updateChecked(id: item.id, isChecked: !item.isChecked)
+                await reload()
             } catch {
                 await MainActor.run { errorMessage = error.localizedDescription }
             }
@@ -1577,8 +1564,9 @@ private struct ShoppingListView: View {
         return matches.first
     }
 
-    private func showUndo(itemId: UUID, itemName: String, inventoryId: UUID) {
-        undoState = ShoppingUndoState(itemId: itemId, itemName: itemName, inventoryId: inventoryId)
+    private func showUndo(entries: [ShoppingUndoEntry]) {
+        guard !entries.isEmpty else { return }
+        undoState = ShoppingUndoState(entries: entries)
         undoDismissTask?.cancel()
         undoDismissTask = Task {
             try? await Task.sleep(for: .seconds(6))
@@ -1587,12 +1575,14 @@ private struct ShoppingListView: View {
         }
     }
 
-    private func undoAddToInventory() async {
+    private func undoFinishShopping() async {
         guard let repository, let undoState else { return }
         undoDismissTask?.cancel()
         self.undoState = nil
         do {
-            try await repository.undoAddItemToInventory(itemId: undoState.itemId, inventoryId: undoState.inventoryId)
+            for entry in undoState.entries {
+                try await repository.undoAddItemToInventory(itemId: entry.itemId, inventoryId: entry.inventoryId)
+            }
             successMessage = "在庫追加を取り消しました"
             await reload()
             try? await Task.sleep(for: .seconds(2))
@@ -1737,20 +1727,66 @@ private struct ShoppingListView: View {
         }
     }
 
-    private func clearCheckedItems() async {
+    /// 買い物完了: チェック済み項目をリストから削除し、
+    /// 食材として認識できるものはまとめて在庫に追加する
+    private func finishShopping() async {
         guard let repository else { return }
+        let targets = checkedItems
+        guard !targets.isEmpty else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
+        var undoEntries: [ShoppingUndoEntry] = []
+        var deletedOtherCount = 0
         do {
-            let count = try await repository.clearCheckedItems()
-            successMessage = count > 0 ? "\(count)件のチェック済み項目を削除しました" : "削除する項目がありません"
+            for item in targets {
+                var target = item
+                // 未紐づけでも完全一致／正規化一致したら自動で紐づける
+                if target.ingredientId == nil, let match = await exactMatchIngredient(name: target.name) {
+                    let linkedUnit = target.unit.isEmpty ? (match.unit ?? "") : target.unit
+                    try await repository.updateItem(
+                        id: target.id,
+                        name: match.name,
+                        quantity: target.amount,
+                        unit: linkedUnit,
+                        ingredientId: match.id
+                    )
+                    target = ShoppingListItem(
+                        id: target.id,
+                        ingredientId: match.id,
+                        name: match.name,
+                        amount: target.amount,
+                        unit: linkedUnit,
+                        source: target.source,
+                        sourceRecipeId: target.sourceRecipeId,
+                        checkedAt: target.checkedAt,
+                        addedToInventoryAt: target.addedToInventoryAt,
+                        createdAt: target.createdAt,
+                        sortOrder: target.sortOrder
+                    )
+                }
+                if target.ingredientId != nil {
+                    let inventoryId = try await repository.addItemToInventory(target, defaultLocation: "冷蔵")
+                    undoEntries.append(ShoppingUndoEntry(itemId: target.id, inventoryId: inventoryId))
+                } else {
+                    // 食材に紐づかない「その他」は在庫に追加せず削除する
+                    try await repository.deleteItem(id: target.id)
+                    deletedOtherCount += 1
+                }
+            }
             await reload()
-            try? await Task.sleep(for: .seconds(2))
-            successMessage = nil
+            if undoEntries.isEmpty {
+                successMessage = "\(deletedOtherCount)件のチェック済み項目を削除しました"
+                try? await Task.sleep(for: .seconds(2))
+                successMessage = nil
+            } else {
+                showUndo(entries: undoEntries)
+            }
         } catch {
             errorMessage = error.localizedDescription
+            await reload()
+            showUndo(entries: undoEntries)
         }
     }
 
@@ -1791,8 +1827,11 @@ private struct ShoppingListView: View {
 }
 
 private struct ShoppingUndoState {
+    let entries: [ShoppingUndoEntry]
+}
+
+private struct ShoppingUndoEntry {
     let itemId: UUID
-    let itemName: String
     let inventoryId: UUID
 }
 
