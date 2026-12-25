@@ -4,14 +4,7 @@
 
 期限が近い食材を教えて、それで作れる料理まで一気に出すことで、「買ったのに腐らせた」をなくす。ターゲットは 20〜30 代・一人暮らし・自炊する人。
 
-## 主な機能
-
-- **在庫管理** — 冷蔵庫の食材をざっくり登録。購入日 × 標準日持ち日数（Freshness Engine）で鮮度を自動推定
-- **使い切り候補の提案** — 期限が近い食材から、今ある材料で作れるレシピを提案
-- **買い物リスト** — 自由編集できる TODO 形式。チェックした食材だけが在庫に自動反映
-- **調理・食事記録** — 調理履歴・作り置き管理・食べたカレンダー
-- **レシピ** — 検索・詳細表示・材料/本文の編集
-- **認証** — メール / Apple ID サインイン（Supabase Auth）
+仕様の詳細は [docs/requirements.md](docs/requirements.md) を参照。
 
 ## 技術スタック
 
@@ -26,18 +19,19 @@
 
 ```
 mealink/
-├── mealink/                  # アプリ本体
-│   ├── App/                  # エントリーポイント・認証状態管理
-│   ├── Features/             # 機能別モジュール（Home / Recipes / Inventory / Auth / Calendar / MyPage）
-│   ├── Domain/               # ドメインモデル
-│   ├── Data/                 # Repository・DataProvider・Supabase クライアント
-│   └── Shared/               # 共通コンポーネント・デザインシステム・ユーティリティ
+├── mealink/                  # アプリ本体（View / ViewModel / Repository の大半は直下）
+│   ├── Features/             # 機能別モジュール（Calendar / Home / Inventory / Recipes）
+│   ├── Data/                 # Repository・Supabase まわり
+│   ├── Shared/               # 共通ユーティリティ
+│   ├── DesignSystem.swift    # 色・タイポグラフィ等のデザイントークン
+│   ├── privacy_policy.md     # プライバシーポリシー（正）
+│   └── terms_of_service.md   # 利用規約（正）
 ├── mealinkTests/             # ユニットテスト
 ├── mealinkUITests/           # UI テスト
 ├── supabase/
-│   ├── migrations/           # DB マイグレーション
+│   ├── migrations/           # DB マイグレーション（スキーマの正）
 │   └── functions/            # Edge Functions（delete-user 等）
-├── docs/                     # 要件定義・DB スキーマ・アーキテクチャ・TODO
+├── docs/                     # 現行仕様・DB・TODO（archive/ は過去資料）
 └── design_handoff_mealink_screens/  # デザインハンドオフ
 ```
 
@@ -53,7 +47,12 @@ Repository / Service
 Supabase (PostgreSQL + RLS + RPC)
 ```
 
-詳細は [docs/structure.md](docs/structure.md) を参照。
+- View はビジネスロジックを持たず、ViewModel の状態を表示する
+- ViewModel は `@MainActor` + `ObservableObject`。Repository / Service を呼んで状態を更新する
+- Repository はデータアクセスを抽象化し、Supabase とのやり取りと DB モデル変換を担う
+- 依存の方向は View → ViewModel → Repository → DataSource。下位レイヤーは上位に依存しない
+- 命名: View は `[Feature]View.swift`、ViewModel は `[Feature]ViewModel.swift`、Repository は `[Storage][Domain]Repository.swift`
+- DB カラム（snake_case）と Swift プロパティ（camelCase）の変換は `CodingKeys` で行う
 
 ## セットアップ
 
@@ -64,18 +63,21 @@ Supabase (PostgreSQL + RLS + RPC)
 
 ### DB マイグレーション
 
-`supabase/migrations/` の SQL を Supabase プロジェクトに適用する。スキーマの詳細は [docs/DB.md](docs/DB.md) を参照。
+`supabase/migrations/` の SQL を Supabase プロジェクトに適用する。テーブル構成の概要は [docs/DB.md](docs/DB.md) を参照（正確な定義は migrations が正）。
 
 ## ドキュメント
 
 | ファイル | 内容 |
 |---|---|
-| [docs/requirements.md](docs/requirements.md) | 要件定義書 |
-| [docs/Mealink Strategy.md](docs/Mealink%20Strategy.md) | プロダクト方針（ペルソナ・コアバリュー） |
-| [docs/structure.md](docs/structure.md) | アーキテクチャドキュメント |
-| [docs/DB.md](docs/DB.md) | DB スキーマ |
-| [docs/todo.md](docs/todo.md) | 開発 TODO・フェーズ管理 |
+| [docs/requirements.md](docs/requirements.md) | 現行仕様（今どうなっているか） |
+| [docs/DB.md](docs/DB.md) | DB テーブル構成の概要 |
+| [docs/todo.md](docs/todo.md) | 未完了の TODO だけ |
+| [mealink/privacy_policy.md](mealink/privacy_policy.md) | プライバシーポリシー（アプリ内蔵版が正） |
+| [mealink/terms_of_service.md](mealink/terms_of_service.md) | 利用規約（アプリ内蔵版が正） |
+| [docs/archive/](docs/archive/) | 過去資料（方針メモ・実装指示書・投入済み SQL 等） |
 
-## 開発状況
+### ドキュメント運用ルール
 
-Phase 0〜12 および Phase 18（Freshness Engine）まで実装完了。現在は実機テストのフィードバック反映フェーズ（認証の完成、買い物リストの TODO 化、レシピ本文編集、レシピ拡充、マイページ充実）。詳細は [docs/todo.md](docs/todo.md) を参照。
+1. todo は「未完了だけ」。完了したらチェックではなく行を消す（履歴は git log が持つ）
+2. 仕様を変えたら、同じ commit で requirements の該当箇所を直す
+3. 新しいドキュメントを作る前に、既存のどれに書くか決める。フェーズ単位の指示書は `docs/archive/` 行き前提で作る
