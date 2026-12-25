@@ -81,3 +81,4 @@ Supabase (PostgreSQL + RLS + RPC)
 1. todo は「未完了だけ」。完了したらチェックではなく行を消す（履歴は git log が持つ）
 2. 仕様を変えたら、同じ commit で requirements の該当箇所を直す
 3. 新しいドキュメントを作る前に、既存のどれに書くか決める。フェーズ単位の指示書は `docs/archive/` 行き前提で作る
+4. 機能追加・デザイン追加をしたら、Figma「mealink 全画面」（https://www.figma.com/design/RzjxssgfxeJB2aPz1g2mZR）にも反映させる。画面が増えたらフレームを追加し、既存画面が変わったら該当フレームを更新する
