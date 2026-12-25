@@ -65,6 +65,21 @@ struct DBRecipeRequirementRow: Identifiable, Decodable, Hashable {
     }
 }
 
+extension DBRecipeRequirementRow {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        ingredientId = try container.decodeIfPresent(UUID.self, forKey: .ingredientId)
+        ingredientName = try container.decodeIfPresent(String.self, forKey: .ingredientName) ?? ""
+        requiredAmount = try container.decodeIfPresent(Int.self, forKey: .requiredAmount)
+        // 適量表記など unit が null の材料があるため、デコード失敗にせず「適量」に寄せる
+        requiredUnit = try container.decodeIfPresent(String.self, forKey: .requiredUnit) ?? "適量"
+        inStockAmount = try container.decodeIfPresent(Double.self, forKey: .inStockAmount)
+        shortageAmount = try container.decodeIfPresent(Double.self, forKey: .shortageAmount)
+        recipeId = try container.decodeIfPresent(UUID.self, forKey: .recipeId)
+        recipeName = try container.decodeIfPresent(String.self, forKey: .recipeName)
+    }
+}
+
 /// Mock implementation to unblock UI until DB is wired.
 final class MockDataProvider: DataProvider {
     func fetchRecipeSummary() async throws -> [DBRecipeSummaryRow] {
