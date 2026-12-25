@@ -97,7 +97,20 @@ final class RecipeDetailViewModel: ObservableObject {
         print("🔍 [RecipeDetailViewModel] Loading recipe detail: \(recipeId)")
         isLoading = true
         errorMessage = nil
+
+        // マイレシピ一覧以外（通常のレシピ一覧・ホーム）から開いた場合も、
+        // 保存済みの自分用メモ・編集済み材料を復元する
+        var savedRecipe = savedRecipe
+        #if canImport(Supabase)
+        if savedRecipe == nil, let myRecipeRepo {
+            savedRecipe = try? await myRecipeRepo.fetchSavedRecipe(sourceRecipeId: recipeId)
+        }
+        #endif
         personalNote = savedRecipe?.notes ?? ""
+        // 旧バージョンが空メモ保存時に書き込んだデフォルト文言はメモとして表示しない
+        if personalNote == "材料を編集して保存" {
+            personalNote = ""
+        }
 
         do {
             // Fetch recipe summary to get basic info
