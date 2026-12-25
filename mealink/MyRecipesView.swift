@@ -8,6 +8,7 @@ struct MyRecipesView: View {
     @StateObject private var viewModel = MyRecipesViewModel()
     @State private var selectedMode: Mode = .recipes
     @State private var selectedRecipe: SavedMyRecipeItem?
+    @State private var selectedHistoryRecipeId: UUID?
     @State private var recipeToDelete: SavedMyRecipeItem?
 
     enum Mode: String, CaseIterable, Identifiable {
@@ -39,7 +40,15 @@ struct MyRecipesView: View {
         .sheet(item: $viewModel.selectedDateItem) { dateItem in
             CookingHistoryDateSheet(
                 dateString: dateItem.dateString,
-                events: viewModel.events(for: dateItem.dateString)
+                events: viewModel.events(for: dateItem.dateString),
+                onCookAgain: { event in
+                    guard let sourceRecipeId = event.sourceRecipeId else { return }
+                    viewModel.selectedDateItem = nil
+                    // シートを閉じてから詳細へ遷移する（保存済み編集は詳細側で自動復元される）
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        selectedHistoryRecipeId = sourceRecipeId
+                    }
+                }
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -86,6 +95,9 @@ struct MyRecipesView: View {
             } else {
                 MyRecipeSourceMissingView()
             }
+        }
+        .navigationDestination(item: $selectedHistoryRecipeId) { recipeId in
+            RecipeDetailView(recipeId: recipeId)
         }
     }
 
@@ -465,6 +477,16 @@ private struct SavedMyRecipeRow: View {
             }
 
             Spacer()
+
+            if recipe.sourceRecipeId != nil {
+                Text("また作る")
+                    .font(Typography.captionSemibold)
+                    .foregroundStyle(Color.bg)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.ink)
+                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+            }
         }
         .padding(.vertical, 14)
     }
@@ -502,6 +524,16 @@ private struct CookingEventRow: View {
             }
 
             Spacer()
+
+            if event.sourceRecipeId != nil {
+                Text("また作る")
+                    .font(Typography.captionSemibold)
+                    .foregroundStyle(Color.bg)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.ink)
+                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+            }
 
             if event.wasEdited {
                 Text("アレンジ")
@@ -571,6 +603,7 @@ private struct CookingHistoryDayCell: View {
 private struct CookingHistoryDateSheet: View {
     let dateString: String
     let events: [CookingEventItem]
+    var onCookAgain: ((CookingEventItem) -> Void)?
 
     var body: some View {
         ScrollView {
@@ -592,8 +625,15 @@ private struct CookingHistoryDateSheet: View {
                 VStack(spacing: 0) {
                     ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
                         if index > 0 { HairlineView() }
-                        CookingEventRow(event: event)
-                            .padding(.horizontal, 22)
+                        Button {
+                            onCookAgain?(event)
+                        } label: {
+                            CookingEventRow(event: event)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(event.sourceRecipeId == nil)
+                        .padding(.horizontal, 22)
                     }
                 }
             }

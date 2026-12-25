@@ -129,14 +129,29 @@ final class RecipeDetailViewModel: ObservableObject {
 
             let ingredients: [RecipeIngredientDetail]
             if let savedRecipe {
+                // 編集済み材料でも在庫状況を確認できるよう、マスタ材料の在庫量を突き合わせる
                 ingredients = savedRecipe.ingredients.map { ingredient in
-                    RecipeIngredientDetail(
+                    let unit = ingredient.unit ?? ""
+                    let stockRow = requirementsRows.first { row in
+                        let sameIngredient = ingredient.ingredientId != nil && row.ingredientId == ingredient.ingredientId
+                            || row.ingredientName.ingredientMatchKey() == ingredient.name.ingredientMatchKey()
+                        let sameUnit = unit.isEmpty || row.requiredUnit.isEmpty || row.requiredUnit == unit
+                        return sameIngredient && sameUnit
+                    }
+                    let inStock = stockRow?.inStockAmount
+                    let shortage: Double?
+                    if let required = ingredient.amount, let inStock {
+                        shortage = max(required - inStock, 0)
+                    } else {
+                        shortage = nil
+                    }
+                    return RecipeIngredientDetail(
                         ingredientId: ingredient.ingredientId,
                         name: ingredient.name,
                         requiredAmount: ingredient.amount,
-                        requiredUnit: ingredient.unit ?? "",
-                        inStockAmount: nil,
-                        shortageAmount: nil
+                        requiredUnit: unit,
+                        inStockAmount: inStock,
+                        shortageAmount: shortage
                     )
                 }
             } else {
@@ -159,8 +174,8 @@ final class RecipeDetailViewModel: ObservableObject {
                 cookTime: summaryRow.cook_time,
                 servings: savedRecipe.map { Int($0.servings) } ?? summaryRow.servings,
                 photoUrl: summaryRow.photo_url,
-                canCook: savedRecipe == nil ? summaryRow.can_cook : true,
-                shortageCount: savedRecipe == nil ? summaryRow.shortage_items_count : 0,
+                canCook: savedRecipe == nil ? summaryRow.can_cook : !ingredients.contains { $0.status == .missing },
+                shortageCount: savedRecipe == nil ? summaryRow.shortage_items_count : ingredients.filter { $0.status == .missing }.count,
                 ingredients: ingredients
             )
 
