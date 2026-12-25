@@ -207,7 +207,7 @@ private struct RecipeDetailCard: View {
 
     private var placeholderGradient: some View {
         LinearGradient(
-            colors: [Color.primaryLight, Color(hex: "#FFD4C4")],
+            colors: [Color.accentSoft, Color.surfaceSunken],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )

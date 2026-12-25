@@ -19,7 +19,7 @@ struct CategoryChip: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
             .background(selected ? Color.secondary : Color.card)
-            .foregroundStyle(selected ? Color.white : Color.textLight)
+            .foregroundStyle(selected ? Color.bg : Color.textLight)
             .clipShape(Capsule())
     }
 }
@@ -225,14 +225,14 @@ struct RadarChart: View {
                 // Grid circles
                 ForEach(1..<5) { i in
                     Polygon(sides: sides, scale: Double(i) / 4.0)
-                        .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                        .stroke(Color.muted.opacity(0.3), lineWidth: 1)
                 }
 
                 // Data polygon
                 Polygon(sides: sides, scales: values)
-                    .fill(Color(hex: "#BCEFD6").opacity(0.25))
+                    .fill(Color.sage.opacity(0.25))
                 Polygon(sides: sides, scales: values)
-                    .stroke(Color(hex: "#68C29E"), lineWidth: 2)
+                    .stroke(Color.sage, lineWidth: 2)
 
                 // Labels
                 ForEach(labelPairs, id: \.0) { pair in
@@ -293,7 +293,7 @@ struct GuidanceBubble: View {
         }
         .padding(.horizontal, Spacing.lg)
         .padding(.vertical, 10)
-        .background(Color(hex: "#E0F7F5"))
+        .background(Color.surfaceSunken)
         .clipShape(RoundedRectangle(cornerRadius: CornerRadius.xxxl))
     }
 }
@@ -523,7 +523,7 @@ struct AlertCard: View {
             Button(action: action) {
                 Text(actionLabel)
                     .font(Typography.captionSemibold)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.bg)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(Color.warning)
@@ -531,11 +531,11 @@ struct AlertCard: View {
             }
         }
         .padding(14)
-        .background(Color(hex: "#FFF8E1"))
+        .background(Color.surface)
         .cornerRadius(CornerRadius.lg)
         .overlay(
             RoundedRectangle(cornerRadius: CornerRadius.lg)
-                .stroke(Color(hex: "#FFE082"), lineWidth: 1)
+                .stroke(Color.ochre.opacity(0.45), lineWidth: 1)
         )
     }
 }
@@ -559,8 +559,8 @@ struct FreshnessChipView: View {
         switch level {
         case .ok:      return Color.sub
         case .soon:    return Color.ochre
-        case .today:   return Color(hex: "#E07A1E")
-        case .check:   return Color(hex: "#C0392B")
+        case .today:   return Color.primary
+        case .check:   return Color.clay
         case .unknown: return .clear
         }
     }
@@ -569,7 +569,7 @@ struct FreshnessChipView: View {
         if let label {
             Text(label)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(level == .ok ? Color.sub : .white)
+                .foregroundStyle(level == .ok ? Color.sub : Color.bg)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(

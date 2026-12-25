@@ -23,6 +23,8 @@ struct mealinkApp: App {
     var body: some Scene {
         WindowGroup {
             SessionGateView()
+                // 色トークンがライト前提のため、認証画面含めライト固定（ダーク対応時に見直す）
+                .preferredColorScheme(.light)
                 .onOpenURL { url in
 #if canImport(Supabase)
                     print("[Auth] onOpenURL:", url.absoluteString)

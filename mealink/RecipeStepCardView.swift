@@ -8,16 +8,16 @@ struct RecipeStepCardView: View {
             HStack(spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(Color(hex: "#7CB342"))
+                        .fill(Color.sage)
                         .frame(width: 28, height: 28)
                     Text("\(step.stepNumber)")
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.bg)
                 }
 
                 Text(step.title)
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Color(hex: "#2C3E50"))
+                    .foregroundStyle(Color.ink)
 
                 Spacer()
 
@@ -28,17 +28,17 @@ struct RecipeStepCardView: View {
                         Text(formatDuration(duration))
                             .font(.system(size: 12))
                     }
-                    .foregroundStyle(Color(hex: "#3B6D11"))
+                    .foregroundStyle(Color.sage)
                     .padding(.vertical, 4)
                     .padding(.horizontal, 10)
-                    .background(Color(hex: "#EAF3DE"))
+                    .background(Color.sage.opacity(0.12))
                     .clipShape(Capsule())
                 }
             }
 
             Text(step.description)
                 .font(.system(size: 14))
-                .foregroundStyle(Color(hex: "#2C3E50"))
+                .foregroundStyle(Color.ink)
                 .lineSpacing(5)
                 .padding(.top, 10)
 
@@ -46,21 +46,21 @@ struct RecipeStepCardView: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "lightbulb")
                         .font(.system(size: 16))
-                        .foregroundStyle(Color(hex: "#3B6D11"))
+                        .foregroundStyle(Color.sage)
                     Text(tips)
                         .font(.system(size: 13))
-                        .foregroundStyle(Color(hex: "#27500A"))
+                        .foregroundStyle(Color.inkSoft)
                         .lineSpacing(4)
                 }
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
-                .background(Color(hex: "#EAF3DE"))
+                .background(Color.sage.opacity(0.12))
                 .cornerRadius(8)
                 .padding(.top, 12)
             }
         }
         .padding(16)
-        .background(Color(.systemBackground))
+        .background(Color.surface)
         .cornerRadius(12)
     }
 

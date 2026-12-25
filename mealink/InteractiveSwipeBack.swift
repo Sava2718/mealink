@@ -25,7 +25,7 @@ struct InteractiveSwipeBackModifier: ViewModifier {
                     .frame(width: screenWidth, height: UIScreen.main.bounds.height)
                     .offset(x: (dragOffset - screenWidth) / 4)
                     .overlay(
-                        Color.black.opacity(0.2 * max(0, 1.0 - dragOffset / max(1, screenWidth)))
+                        Color.ink.opacity(0.2 * max(0, 1.0 - dragOffset / max(1, screenWidth)))
                     )
                     .allowsHitTesting(false)
             }
@@ -34,7 +34,7 @@ struct InteractiveSwipeBackModifier: ViewModifier {
             content
                 .offset(x: dragOffset)
                 .shadow(
-                    color: dragOffset > 0 ? Color.black.opacity(0.25) : .clear,
+                    color: dragOffset > 0 ? Color.ink.opacity(0.25) : .clear,
                     radius: 10, x: -3, y: 0
                 )
         }

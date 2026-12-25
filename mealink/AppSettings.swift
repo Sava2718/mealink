@@ -17,7 +17,9 @@ enum AppSettings {
     static let defaultLeftoverReminderEnabled = true
     static let defaultMealReminderEnabled = false
     static let defaultMealReminderHour = 21
-    static let defaultColorScheme = AppColorScheme.system.rawValue
+    // 色トークンがライト前提の固定値のため、当面はライト固定。
+    // 保存済みの color_scheme 値は将来のダーク対応用に残し、読み捨てる。
+    static let defaultColorScheme = AppColorScheme.light.rawValue
     static let defaultServings = 2
     static let defaultLeftoverDays = 3
 
@@ -29,7 +31,9 @@ enum AppSettings {
     static let appStoreReviewURLString = "https://apps.apple.com/app/id0000000000?action=write-review"
 
     static func preferredColorScheme(for rawValue: String) -> ColorScheme? {
-        AppColorScheme(rawValue: rawValue)?.preferredColorScheme
+        // ダーク対応（色トークンの動的化）が済むまでは、保存値によらずライト固定。
+        // 対応時は AppColorScheme(rawValue: rawValue)?.preferredColorScheme に戻す。
+        .light
     }
 
     static func hourLabel(_ hour: Int) -> String {

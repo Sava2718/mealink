@@ -312,7 +312,6 @@ struct MyPageSettingsView: View {
     @AppStorage(AppSettings.leftoverReminderEnabledKey) private var leftoverReminderEnabled = AppSettings.defaultLeftoverReminderEnabled
     @AppStorage(AppSettings.mealReminderEnabledKey) private var mealReminderEnabled = AppSettings.defaultMealReminderEnabled
     @AppStorage(AppSettings.mealReminderHourKey) private var mealReminderHour = AppSettings.defaultMealReminderHour
-    @AppStorage(AppSettings.colorSchemeKey) private var colorScheme = AppSettings.defaultColorScheme
     @AppStorage(AppSettings.defaultServingsKey) private var defaultServings = AppSettings.defaultServings
     @AppStorage(AppSettings.leftoverDefaultDaysKey) private var leftoverDefaultDays = AppSettings.defaultLeftoverDays
     @State private var showLogoutConfirm = false
@@ -462,17 +461,6 @@ struct MyPageSettingsView: View {
 
     private var appSettingsSection: some View {
         SettingsSection(title: "App settings") {
-            VStack(alignment: .leading, spacing: 10) {
-                SettingsLabel(icon: "moon", title: "ダークモード", eyebrow: "Appearance")
-                Picker("ダークモード", selection: $colorScheme) {
-                    ForEach(AppColorScheme.allCases) { scheme in
-                        Text(scheme.label).tag(scheme.rawValue)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-            .settingsRowChrome()
-
             Stepper(value: $defaultServings, in: AppSettings.servingRange) {
                 SettingsLabel(icon: "person.2", title: "デフォルト人数", eyebrow: "\(defaultServings)人前")
             }
