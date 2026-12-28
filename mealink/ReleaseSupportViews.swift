@@ -239,34 +239,35 @@ private struct DeleteWarningRow: View {
 struct UserGuideView: View {
     @Environment(\.dismiss) private var dismiss
 
-    private let items = [
-        ("Inventory", "食材を追加すると、在庫と賞味期限をまとめて確認できます。"),
-        ("Recipes", "在庫から作れるレシピを探して、今日作る料理に追加できます。"),
-        ("Calendar", "作った料理はカレンダーに記録され、あとから振り返れます。")
-    ]
-
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                SettingsBackHeader(title: "使い方ガイド", eyebrow: "Guide", onBack: { dismiss() })
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsBackHeader(title: "使い方ガイド", eyebrow: "Guide", onBack: { dismiss() })
 
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(items, id: \.0) { item in
-                        VStack(alignment: .leading, spacing: 6) {
-                            EyebrowText(text: item.0)
-                            Text(item.1)
-                                .font(.custom("HiraMinProN-W3", size: 15))
-                                .foregroundStyle(Color.ink)
-                                .lineSpacing(6)
-                        }
-                        .padding(.vertical, 18)
-                        .overlay(alignment: .top) { HairlineView() }
+            VStack(alignment: .leading, spacing: 16) {
+                Text("実際の画面の上で、矢印と吹き出しで使い方を案内します。画面のどこをタップしても次のステップへ進みます。")
+                    .font(.custom("HiraMinProN-W3", size: 15))
+                    .foregroundStyle(Color.ink)
+                    .lineSpacing(6)
+
+                Button {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        NotificationCenter.default.post(name: .startCoachMarkGuide, object: nil)
                     }
-                    HairlineView()
+                } label: {
+                    Text("ガイドを始める")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.bg)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Color.ink, in: RoundedRectangle(cornerRadius: 12))
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 24)
+                .buttonStyle(.plain)
             }
+            .padding(.horizontal, 22)
+            .padding(.top, 24)
+
+            Spacer()
         }
         .background(Color.bg)
         .navigationBarHidden(true)

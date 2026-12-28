@@ -18,6 +18,8 @@ struct ContentView: View {
     @State private var recordPopToRootID = 0
     @State private var searchPopToRootID = 0
     @State private var myPagePopToRootID = 0
+    @AppStorage(AppSettings.coachMarkGuideSeenKey) private var coachMarkGuideSeen = false
+    @State private var guideStep: Int? = nil
 
     init(
         showOnboardingWelcome: Bool = false,
@@ -46,6 +48,11 @@ struct ContentView: View {
             }
             .toolbar(.hidden, for: .tabBar)
 
+            if let step = guideStep {
+                CoachMarkGuideOverlay(stepIndex: step, onAdvance: advanceGuide, onSkip: finishGuide)
+                    .zIndex(10)
+            }
+
             AppTabBar(selectedTab: $selectedTab, onSameTabTapped: { tab in
                 if tab == 0 { homePopToRootID += 1 }
                 if tab == 1 { inventoryPopToRootID += 1 }
@@ -56,10 +63,39 @@ struct ContentView: View {
         }
         .preferredColorScheme(preferredScheme)
         .onAppear {
+            if !coachMarkGuideSeen && guideStep == nil {
+                startGuide()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .startCoachMarkGuide)) { _ in
+            startGuide()
+        }
+        .onAppear {
 #if DEBUG
             print("[Supabase] moduleAvailable=\(SupabaseClients.shared.moduleAvailable), isConfigured=\(SupabaseClients.shared.isConfigured)")
 #endif
         }
+    }
+
+    private func startGuide() {
+        guideStep = 0
+        selectedTab = CoachMarkGuide.steps[0].tab
+    }
+
+    private func advanceGuide() {
+        guard let step = guideStep else { return }
+        if step + 1 >= CoachMarkGuide.steps.count {
+            finishGuide()
+        } else {
+            guideStep = step + 1
+            selectedTab = CoachMarkGuide.steps[step + 1].tab
+        }
+    }
+
+    private func finishGuide() {
+        guideStep = nil
+        coachMarkGuideSeen = true
+        selectedTab = 0
     }
 
     private var preferredScheme: ColorScheme? {

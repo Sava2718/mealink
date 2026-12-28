@@ -10,6 +10,7 @@ enum AppSettings {
     static let colorSchemeKey = "color_scheme"
     static let defaultServingsKey = "default_servings"
     static let leftoverDefaultDaysKey = "leftover_default_days"
+    static let coachMarkGuideSeenKey = "coach_mark_guide_seen"
 
     static let defaultNotificationEnabled = true
     static let defaultExpiryNotificationEnabled = true
