@@ -121,7 +121,7 @@ private func devoiceKana(_ input: String) -> String {
             unit: "個",
             base_unit: "個",
             standard_amount: 1,
-            storage_type: "冷蔵",
+            storage_type: "fridge",  // 既存値は英語（fridge/pantry/freezer）
             scope: "user",
             status: "pending",
             owner_user_id: uid

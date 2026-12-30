@@ -245,6 +245,12 @@ struct UnitConverter {
         if u == subUnit, let sub = subUnitAmount, let std = standardAmount, sub > 0, std > 0 {
             return sub * std
         }
+        // エイリアス: パック売りの液体（牛乳等）は在庫が「本」で入っていることがある。
+        // データ側 sub_unit='本' と二重で安全に、1本=1パックとして扱う。
+        if u == "本", mainUnit == "パック", base == "ml",
+           let std = standardAmount, std > 0 {
+            return std
+        }
         // 全食材共通の換算
         switch (u, base) {
         case ("kg", "g"): return 1000
