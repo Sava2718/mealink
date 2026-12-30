@@ -78,12 +78,16 @@
 | カラム | 型 | 備考 |
 |---|---|---|
 | `id` | uuid | PK |
-| `name` | text | 食材名 |
-| `category` | text | 分類 |
-| `unit` | text | 標準単位 |
-| `normalized_name` | text | 表記揺れ検索用の正規化名 |
-| `name_kana` / `name_kana_plain` | text | 読み仮名（検索用） |
-| `storage_type` | text | 保存場所の種別 |
+| `name` | text | 食材名（表示名） |
+| `category` | text | 分類。`野菜` / `肉` / `魚` / `卵・乳製品` / `大豆製品` / `果物` / `米・麺・パン` / `調味料` / `乾物・缶詰` / `その他` に統一 |
+| `unit` | text | メイン単位（表示・在庫の単位。例: 牛乳=パック、豆腐=丁、卵=個、肉=g） |
+| `base_unit` | text | 換算の物差し。`g` / `ml` / `個` のどれか |
+| `standard_amount` | numeric | `unit` 1つあたりの `base_unit` 量（約の標準値。例: 牛乳1パック=1000ml、卵1個=約80g） |
+| `sub_unit` | text | 買い物単位（該当食材のみ。例: 卵=パック） |
+| `sub_unit_amount` | numeric | `sub_unit` 1つあたりの `unit` 量（例: 卵1パック=10個） |
+| `normalized_name` | text | 重複チェック・検索用の正規化名（trim + lowercase）。表示には使わない |
+| `name_kana` / `name_kana_plain` | text | 読み仮名（検索用）。ひらがな表記に統一。`_plain` は濁音を清音化したもの |
+| `storage_type` | text | 保存場所の種別（`冷蔵` / `冷凍` / `常温` / `野菜室`） |
 | `default_shelf_life_days` / `default_shelf_days` | integer | 標準日持ち日数（Freshness Engine が使う） |
 | `icon_emoji` | text | アイコン |
 | `scope` | enum | `master` / ユーザー固有 |
@@ -96,6 +100,13 @@
 
 `profiles` / `inventory` / `my_recipes` / `shopping_list_items` / `cooking_events` / `meal_records` / `leftover_stock` / `daily_plans` 等のカラム定義は migrations を正とする。
 `shopping_list_items` は `ingredient_id` の有無で食材／非食材を区別し、`checked_at` / `added_to_inventory_at` / `sort_order` を持つ（仕様は [requirements.md](requirements.md) 4.3 参照）。
+
+### ingredients の名前まわりとユーザー登録
+
+- `name` は表示名。`normalized_name` は重複チェックと検索の照合キーで、現行は trim + lowercase（表記揺れの吸収は検索側の `ingredientMatchKey()` と `name_kana` / `name_kana_plain` が担う）
+- `name_kana` はひらがな表記に統一する（マイグレーション `20261230_ingredient_unit_basis.sql` でカタカナから変換済み）
+- ユーザー個人登録（`insertUserIngredient`）は `scope=user` / `status=pending` / `owner_user_id` 付きで作成し、`category=その他` / `unit=個` / `base_unit=個` / `standard_amount=1` / `storage_type=冷蔵` をデフォルトで入れる。名前がかなのみなら `name_kana` にひらがな化して入れる（漢字の読みは推測しない）。同一ユーザーの `normalized_name` 一致は重複として既存行を返す
+- 単位換算の経路は `sub_unit` →(`sub_unit_amount`) `unit` →(`standard_amount`) `base_unit`。全食材共通の換算（kg↔g、L↔ml、大さじ=15ml、小さじ=5ml）はコード側（`UnitConverter`）の定数
 
 ## 原則
 

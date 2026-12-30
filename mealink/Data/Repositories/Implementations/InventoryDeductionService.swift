@@ -11,7 +11,8 @@ struct InventoryDeductionResult {
     }
     let cookingEventId: UUID?
     let deducted: [Item]
-    let missing: [String]    // 在庫が無かった食材名
+    let missing: [String]    // 在庫が無かった／不足した食材名
+    let skippedUnitMismatch: [String]  // 単位換算できず消費しなかった食材名
 }
 
 // MARK: - Service
@@ -35,6 +36,7 @@ final class InventoryDeductionService {
 
         var deducted: [InventoryDeductionResult.Item] = []
         var missing: [String] = []
+        var skippedUnitMismatch: [String] = []
         let cookingEventId = try await createCookingEvent(recipe: recipe, userId: userId)
 
         for ingredient in recipe.ingredients where ingredient.status != .seasoning {
@@ -42,6 +44,40 @@ final class InventoryDeductionService {
                   let requiredAmount = ingredient.requiredAmount else {
                 continue
             }
+
+            // 食材の単位基盤を取得（unit=メイン単位、base_unit=換算の物差し）
+            struct UnitBasisRow: Decodable {
+                let unit: String?
+                let base_unit: String?
+                let standard_amount: Double?
+                let sub_unit: String?
+                let sub_unit_amount: Double?
+            }
+            // マイグレーション未実行でも壊れないよう、取得失敗時は換算なし扱いにする
+            let basisRows: [UnitBasisRow] = await {
+                guard let basisResponse = try? await client
+                    .from("ingredients")
+                    .select("unit, base_unit, standard_amount, sub_unit, sub_unit_amount")
+                    .eq("id", value: ingredientId.uuidString)
+                    .limit(1)
+                    .execute() else { return [] }
+                return (try? JSONDecoderUtil.decode([UnitBasisRow].self, from: basisResponse.data)) ?? []
+            }()
+            let converter = UnitConverter(
+                mainUnit: basisRows.first?.unit,
+                baseUnit: basisRows.first?.base_unit,
+                standardAmount: basisRows.first?.standard_amount,
+                subUnit: basisRows.first?.sub_unit,
+                subUnitAmount: basisRows.first?.sub_unit_amount
+            )
+
+            // レシピ分量を基準単位量に換算。できない場合は引かずに報告する
+            // 例: 牛乳300ml → 300（ml）、豆腐150g → 150（g）、卵3個 → 240（g）
+            guard let needFactor = converter.baseAmountPerUnit(ingredient.requiredUnit) else {
+                skippedUnitMismatch.append(ingredient.name)
+                continue
+            }
+            var remaining = requiredAmount * needFactor  // 基準単位量
 
             // 在庫を取得
             let response = try await client
@@ -64,26 +100,35 @@ final class InventoryDeductionService {
                 continue
             }
 
-            // 古い順に減算
-            var remaining = requiredAmount
-            var totalDeducted = 0.0
+            // 古い順に、基準単位に換算して減算し、行の元の単位に戻して保存する
+            // 例: 牛乳1パック(=1000ml) − 300ml → 700ml → 0.7パック
+            // 例: 卵1パック(=10個=800g) − 3個(=240g) → 560g → 0.7パック
+            // 例: 豆腐1丁(=300g) − 150g → 150g → 0.5丁
+            var totalDeductedBase = 0.0
+            var anyConvertibleRow = false
 
             for row in rows where remaining > 0 {
                 let available = row.quantity ?? 0
                 if available <= 0 { continue }
-
-                let take = min(available, remaining)
-                let newQty = available - take
+                guard let rowFactor = converter.baseAmountPerUnit(row.unit ?? "") else {
+                    continue  // 換算できない在庫行は触らない
+                }
+                anyConvertibleRow = true
+                let have = available * rowFactor
+                let take = min(have, remaining)
+                let leftBase = have - take
                 remaining -= take
-                totalDeducted += take
+                totalDeductedBase += take
 
-                if newQty <= 0 {
+                let epsilon = (converter.baseUnit == "個") ? 0.01 : 1.0
+                if leftBase < epsilon {
                     try await client
                         .from("inventory")
                         .delete()
                         .eq("id", value: row.id.uuidString)
                         .execute()
                 } else {
+                    let newQty = (leftBase / rowFactor * 1000).rounded() / 1000
                     struct QtyUpdate: Encodable { let quantity: Double }
                     try await client
                         .from("inventory")
@@ -93,12 +138,16 @@ final class InventoryDeductionService {
                 }
             }
 
-            if totalDeducted > 0 {
-                let unit = rows.first?.unit ?? ingredient.requiredUnit
+            if !anyConvertibleRow {
+                skippedUnitMismatch.append(ingredient.name)
+                continue
+            }
+
+            if totalDeductedBase > 0 {
                 deducted.append(InventoryDeductionResult.Item(
                     name: ingredient.name,
-                    deducted: totalDeducted,
-                    unit: unit,
+                    deducted: (totalDeductedBase / needFactor * 1000).rounded() / 1000,
+                    unit: ingredient.requiredUnit,
                     wasEmpty: remaining > 0
                 ))
             }
@@ -108,7 +157,12 @@ final class InventoryDeductionService {
             }
         }
 
-        return InventoryDeductionResult(cookingEventId: cookingEventId, deducted: deducted, missing: missing)
+        return InventoryDeductionResult(
+            cookingEventId: cookingEventId,
+            deducted: deducted,
+            missing: missing,
+            skippedUnitMismatch: skippedUnitMismatch
+        )
     }
 
     private func createCookingEvent(recipe: RecipeDetail, userId: UUID) async throws -> UUID {
@@ -162,6 +216,44 @@ private struct UsedIngredientSnapshot: Encodable {
 
 private struct CookingEventIdRow: Decodable {
     let id: UUID
+}
+
+
+// MARK: - Unit Converter
+
+/// 食材の単位基盤（ingredients.unit / base_unit / standard_amount / sub_unit）による換算。
+/// 換算経路: sub_unit →(sub_unit_amount) unit →(standard_amount) base_unit
+/// 例: 卵 unit=個, sub_unit=パック(10), base_unit=g, standard_amount=80
+///     → 1パック=800g、1個=80g。レシピ3個=240g、在庫1パック=800g で引ける。
+struct UnitConverter {
+    let mainUnit: String?
+    let baseUnit: String?
+    let standardAmount: Double?
+    let subUnit: String?
+    let subUnitAmount: Double?
+
+    /// その単位1つあたりの基準単位量。換算できない単位は nil。
+    func baseAmountPerUnit(_ unit: String) -> Double? {
+        let u = unit.trimmingCharacters(in: .whitespaces)
+        guard !u.isEmpty, u != "適量" else { return nil }
+        // 基準単位が無い食材は、同単位同士だけ引けるよう単位自体を物差しにする
+        guard let base = baseUnit, !base.isEmpty else {
+            return (u == mainUnit) ? 1 : nil
+        }
+        if u == base { return 1 }
+        if u == mainUnit, let std = standardAmount, std > 0 { return std }
+        if u == subUnit, let sub = subUnitAmount, let std = standardAmount, sub > 0, std > 0 {
+            return sub * std
+        }
+        // 全食材共通の換算
+        switch (u, base) {
+        case ("kg", "g"): return 1000
+        case ("L", "ml"): return 1000
+        case ("大さじ", "ml"): return 15
+        case ("小さじ", "ml"): return 5
+        default: return nil
+        }
+    }
 }
 
 enum DeductionError: LocalizedError {

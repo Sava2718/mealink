@@ -857,6 +857,34 @@ private struct CookedResultSheet: View {
                         }
                     }
 
+                    // Unit mismatch items（単位が合わず消費しなかった食材）
+                    if !result.skippedUnitMismatch.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            EyebrowText(text: "単位が合わないので消費していません", color: .ochre)
+                                .padding(.horizontal, 22)
+                                .padding(.top, 24)
+                                .padding(.bottom, 12)
+
+                            ForEach(result.skippedUnitMismatch, id: \.self) { name in
+                                HStack {
+                                    Image(systemName: "exclamationmark.triangle")
+                                        .font(.system(size: 13, weight: .light))
+                                        .foregroundStyle(Color.ochre)
+                                    Text(name)
+                                        .font(.system(size: 15))
+                                        .foregroundStyle(Color.ink)
+                                    Spacer()
+                                    Text("未消費")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Color.ochre)
+                                }
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 12)
+                                .overlay(alignment: .top) { HairlineView() }
+                            }
+                        }
+                    }
+
                     Spacer(minLength: 40)
                 }
             }

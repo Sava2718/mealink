@@ -81,6 +81,15 @@ private func devoiceKana(_ input: String) -> String {
 }
 
 
+    /// 名前がかなのみの場合にカタカナ→ひらがな化して返す。それ以外は nil。
+    private static func hiraganaIfKanaOnly(_ name: String) -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let kana = CharacterSet(charactersIn: "ぁ-んァ-ヶー・")
+        guard !trimmed.isEmpty,
+              trimmed.unicodeScalars.allSatisfy({ kana.contains($0) }) else { return nil }
+        return trimmed.applyingTransform(.hiraganaToKatakana, reverse: true) ?? trimmed
+    }
+
     func insertUserIngredient(name: String) async throws -> IngredientSuggestion {
         // 確実に user_id を取得（ログイン必須）
         let uid = try requireSessionUserId()
@@ -101,9 +110,18 @@ private func devoiceKana(_ input: String) -> String {
         }
 
 
+        // ユーザー個人登録: category/unit 等が NULL にならないようデフォルトを入れる。
+        // name=表示名、normalized_name=重複チェック・検索用の正規化名（trim+lowercase）。
+        // 名前がかなのみなら name_kana にひらがな化して入れる（漢字の読みは推測しない）。
         let payload = UserIngredientInsert(
             name: name,
             normalized_name: normalized,
+            name_kana: Self.hiraganaIfKanaOnly(name),
+            category: "その他",
+            unit: "個",
+            base_unit: "個",
+            standard_amount: 1,
+            storage_type: "冷蔵",
             scope: "user",
             status: "pending",
             owner_user_id: uid
@@ -233,6 +251,12 @@ private struct IngredientRow: Decodable {
 private struct UserIngredientInsert: Encodable {
     let name: String
     let normalized_name: String
+    let name_kana: String?
+    let category: String
+    let unit: String
+    let base_unit: String
+    let standard_amount: Double
+    let storage_type: String
     let scope: String
     let status: String
     let owner_user_id: UUID
