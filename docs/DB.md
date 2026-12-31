@@ -32,7 +32,7 @@
 | `daily_plans` | 日次献立計画 | コードから推定 |
 | `daily_plan_recipes` | 日次献立計画とレシピの中間テーブル | RPC 経由のみ。カラム未確認 |
 
-ビュー: `v_recipe_summary`、`v_recipe_requirements_with_stock`（レシピ提案・不足食材計算用。定義は未確認）
+ビュー: `v_recipe_summary`、`v_recipe_requirements_with_stock`（レシピ提案・不足食材計算用。定義は `20261231_unspecified_seasoning_shortage.sql` と `20261231_seasoning_existence_check.sql`。換算は関数 `ingredient_base_per_unit` で、`UnitConverter` と規則を揃える。片方を変えたらもう片方も直す）
 RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipes`、
 `rpc_add_recipe_to_today_dinner`、`rpc_remove_recipe_from_today_dinner`、
 `rpc_replace_recipe_in_today_dinner`、`rpc_record_meal`、`rpc_get_meal_calendar`、
@@ -62,7 +62,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `base_unit` | 換算の物差し（`g` / `ml` / `個`）。消費換算 | 必須 |
 | `standard_amount` | `unit` 1つあたりの `base_unit` 量（牛乳1パック=1000ml、卵1個=約80g）。消費換算 | 必須 |
 | `sub_unit` | 買い物単位（卵=パック、牛乳=本）。消費換算 | 必須 |
-| `sub_unit_amount` | `sub_unit` 1つあたりの `unit` 量（卵1パック=10個、牛乳1本=1パック）。消費換算 | 必須 |
+| `sub_unit_amount` | `sub_unit` 1つあたりの `unit` 量（卵1パック=10個、牛乳1本=1パック、鶏手羽元1本=0.125パック。「1パック=8本」の8を入れない）。消費換算 | 必須 |
 
 2026-12-30 時点で `unit` / `base_unit` / `standard_amount` / `storage_type` の NULL は 0 件。
 
@@ -301,6 +301,13 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `20261231_add_recipes_bulk.sql` | 実行済み（2026-12-31。master 200→249。酒・油等の調味料材料はマスタ不在で落ちた） |
 | `20261231_seasoning_existence_check.sql` | 実行済み（2026-12-31。ビュー/RPCを調味料存在判定に作り替え） |
 | `20261231_add_seasonings.sql` | 実行済み（2026-12-31、master食材221→297、調味料カテゴリ113件、酒・油系の材料紐付け99行、材料0件レシピなし） |
+| `20261231_add_ingredients_bulk2.sql` | 実行済み（2026-12-31、master食材297→342。しょうゆ・塩・砂糖等の基本調味料を含む45件） |
+| `20261231_add_recipes_bulk2.sql` | 実行済み（2026-12-31、masterレシピ249→349。材料967行・手順388行、材料・手順の欠け0件） |
+| `20261231_link_missing_seasonings.sql` | 実行済み（2026-12-31、既存244レシピに調味料等860行を紐付け、鶏手羽元・ソーセージの `sub_unit_amount` 修正、グリーンカレーペースト追加でmaster食材342→343） |
+| `20261231_fix_units_and_main_ingredients.sql` | 実行済み（2026-12-31。換算できない単位の材料0件、12レシピに主材料13行補完、マスタ7件の基準修正、明太子追加でmaster食材343→344、不足判定ビューに単位換算を追加） |
+| `20261231_scope_stock_to_current_user.sql` | 実行済み（2026-12-31。不足判定ビューの在庫集計を `auth.uid()` の本人分に限定） |
+| `20261231_unify_today_dinner_shortage.sql` | 実行済み（2026-12-31。`rpc_today_dinner_recipes` の不足数を不足判定ビューから数えるよう変更） |
+| `20261231_unspecified_seasoning_shortage.sql` | 実行済み（2026-12-31。「適量」の調味料も在庫に無ければ不足に数える。不足判定ビューの最新定義） |
 
 ## 検証クエリ
 
@@ -347,6 +354,7 @@ from public.recipes;
 ### SQLの書き方
 
 - `supabase/migrations/YYYYMMDD_<内容>.sql` に置き、冪等にする（同名master・既存の組み合わせはスキップ、再実行可能）
+- レシピ材料の `unit` は、その食材の `unit` / `base_unit` / `sub_unit` のいずれか（ml基準なら大さじ・小さじも可）にする。玉・片・cm・膳など換算できない単位は在庫から引けない（調味料は対象外）
 - 材料を名前で引く insert は、マスタに無い材料が黙って落ちる。追加前に材料名が全てマスタにあるか確認し、落ちる分は先にマスタへ追加するか、紐付け直しSQLを用意する
 - 実行したらSQL冒頭コメントと本書の状態表を実行済み・実件数に更新する
 
@@ -368,6 +376,7 @@ select count(*) from public.ingredients where scope='master'
 ## 原則
 
 - ユーザーデータのアクセス制御は RLS で行う
+- ビューは所有者権限で動き RLS が効かない。ユーザーデータを読むビューには必ず `user_id = auth.uid()` を入れる
 - マスタデータ（`scope=master` のレシピ・食材）はユーザー操作で直接書き換えない。ユーザー編集は `my_recipes` 等のユーザー側テーブルに保持する
 - スキーマ変更は `supabase/migrations/` に SQL を追加して適用する。既存データの値の形式（`storage_type` の英語表記、category の taxonomy 等）を実データで確認してから触る。この文書と実データが食い違ったら実データが正
 - カラムを落とす前に、コード参照・ビュー・RPC の依存と、値の移行要否を確認する
