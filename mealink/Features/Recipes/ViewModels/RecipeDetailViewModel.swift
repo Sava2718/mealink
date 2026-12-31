@@ -159,7 +159,7 @@ final class RecipeDetailViewModel: ObservableObject {
                     RecipeIngredientDetail(
                         ingredientId: row.ingredientId,
                         name: row.ingredientName,
-                        requiredAmount: row.requiredAmount != nil ? Double(row.requiredAmount!) : nil,
+                        requiredAmount: row.requiredAmount,
                         requiredUnit: row.requiredUnit,
                         inStockAmount: row.inStockAmount,
                         shortageAmount: row.shortageAmount

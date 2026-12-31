@@ -44,7 +44,7 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
 struct DBRecipeRequirementRow: Identifiable, Decodable, Hashable {
     let ingredientId: UUID?
     let ingredientName: String
-    let requiredAmount: Int?
+    let requiredAmount: Double?
     let requiredUnit: String
     let inStockAmount: Double?
     let shortageAmount: Double?
@@ -70,7 +70,7 @@ extension DBRecipeRequirementRow {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         ingredientId = try container.decodeIfPresent(UUID.self, forKey: .ingredientId)
         ingredientName = try container.decodeIfPresent(String.self, forKey: .ingredientName) ?? ""
-        requiredAmount = try container.decodeIfPresent(Int.self, forKey: .requiredAmount)
+        requiredAmount = try container.decodeIfPresent(Double.self, forKey: .requiredAmount)
         // 適量表記など unit が null の材料があるため、デコード失敗にせず「適量」に寄せる
         requiredUnit = try container.decodeIfPresent(String.self, forKey: .requiredUnit) ?? "適量"
         inStockAmount = try container.decodeIfPresent(Double.self, forKey: .inStockAmount)
