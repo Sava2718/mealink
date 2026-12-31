@@ -300,7 +300,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `20261231_add_ingredients_bulk.sql` | 実行済み（2026-12-31。master 150→221） |
 | `20261231_add_recipes_bulk.sql` | 実行済み（2026-12-31。master 200→249。酒・油等の調味料材料はマスタ不在で落ちた） |
 | `20261231_seasoning_existence_check.sql` | 実行済み（2026-12-31。ビュー/RPCを調味料存在判定に作り替え） |
-| `20261231_add_seasonings.sql` | **未実行**（調味料78件追加＋レシピ材料紐付け直し441行） |
+| `20261231_add_seasonings.sql` | 実行済み（2026-12-31、master食材221→297、調味料カテゴリ113件、酒・油系の材料紐付け99行、材料0件レシピなし） |
 
 ## 検証クエリ
 
