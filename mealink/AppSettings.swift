@@ -10,7 +10,6 @@ enum AppSettings {
     static let colorSchemeKey = "color_scheme"
     static let defaultServingsKey = "default_servings"
     static let leftoverDefaultDaysKey = "leftover_default_days"
-    static let coachMarkGuideSeenKey = "coach_mark_guide_seen"
 
     static let defaultNotificationEnabled = true
     static let defaultExpiryNotificationEnabled = true
@@ -35,6 +34,19 @@ enum AppSettings {
         // ダーク対応（色トークンの動的化）が済むまでは、保存値によらずライト固定。
         // 対応時は AppColorScheme(rawValue: rawValue)?.preferredColorScheme に戻す。
         .light
+    }
+
+    /// 使い方ガイドを見たかはアカウントごとに持つ（同じ端末で別アカウントを始めても出すため）
+    private static func guideSeenKey(userId: UUID) -> String {
+        "onboarding_guide_seen_\(userId.uuidString.lowercased())"
+    }
+
+    static func hasSeenGuide(userId: UUID) -> Bool {
+        UserDefaults.standard.bool(forKey: guideSeenKey(userId: userId))
+    }
+
+    static func markGuideSeen(userId: UUID) {
+        UserDefaults.standard.set(true, forKey: guideSeenKey(userId: userId))
     }
 
     static func hourLabel(_ hour: Int) -> String {

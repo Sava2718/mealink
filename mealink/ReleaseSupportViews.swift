@@ -244,7 +244,7 @@ struct UserGuideView: View {
             SettingsBackHeader(title: "使い方ガイド", eyebrow: "Guide", onBack: { dismiss() })
 
             VStack(alignment: .leading, spacing: 16) {
-                Text("実際の画面の上で、矢印と吹き出しで使い方を案内します。画面のどこをタップしても次のステップへ進みます。")
+                Text("実際の画面を見ながら、5つのステップで使い方を案内します。")
                     .font(.custom("HiraMinProN-W3", size: 15))
                     .foregroundStyle(Color.ink)
                     .lineSpacing(6)
@@ -252,7 +252,7 @@ struct UserGuideView: View {
                 Button {
                     dismiss()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                        NotificationCenter.default.post(name: .startCoachMarkGuide, object: nil)
+                        NotificationCenter.default.post(name: .startOnboardingGuide, object: nil)
                     }
                 } label: {
                     Text("ガイドを始める")
@@ -291,7 +291,11 @@ struct LegalDocumentView: View {
                         .font(Typography.bodySerif)
                         .foregroundStyle(Color.clay)
                         .padding(22)
-                } else if let attributed = try? AttributedString(markdown: content) {
+                } else if let attributed = try? AttributedString(
+                    markdown: content,
+                    // 既定の解釈だと改行が消えて全文が1段落につながるため、改行を残す
+                    options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+                ) {
                     Text(attributed)
                         .font(.custom("HiraMinProN-W3", size: 14))
                         .foregroundStyle(Color.ink)
@@ -321,7 +325,15 @@ struct LegalDocumentView: View {
             content = ""
             return
         }
+        // 見出し記号（#）はそのまま文字として出てしまうので外す
         content = text
+            .components(separatedBy: "\n")
+            .map { line in
+                line.hasPrefix("#")
+                    ? String(line.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespaces)
+                    : line
+            }
+            .joined(separator: "\n")
     }
 }
 

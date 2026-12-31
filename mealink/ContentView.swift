@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    let userId: UUID?
     let showOnboardingWelcome: Bool
     let onOnboardingWelcomeShown: () -> Void
     private let dataProvider: any DataProvider = SupabaseProviderFactory.make() ?? MockDataProvider()
@@ -18,13 +19,14 @@ struct ContentView: View {
     @State private var recordPopToRootID = 0
     @State private var searchPopToRootID = 0
     @State private var myPagePopToRootID = 0
-    @AppStorage(AppSettings.coachMarkGuideSeenKey) private var coachMarkGuideSeen = false
     @State private var guideStep: Int? = nil
 
     init(
+        userId: UUID? = nil,
         showOnboardingWelcome: Bool = false,
         onOnboardingWelcomeShown: @escaping () -> Void = {}
     ) {
+        self.userId = userId
         self.showOnboardingWelcome = showOnboardingWelcome
         self.onOnboardingWelcomeShown = onOnboardingWelcomeShown
     }
@@ -49,7 +51,12 @@ struct ContentView: View {
             .toolbar(.hidden, for: .tabBar)
 
             if let step = guideStep {
-                CoachMarkGuideOverlay(stepIndex: step, onAdvance: advanceGuide, onSkip: finishGuide)
+                OnboardingGuideOverlay(
+                    stepIndex: step,
+                    onNext: advanceGuide,
+                    onBack: { moveGuide(to: step - 1) },
+                    onSkip: finishGuide
+                )
                     .zIndex(10)
             }
 
@@ -63,11 +70,11 @@ struct ContentView: View {
         }
         .preferredColorScheme(preferredScheme)
         .onAppear {
-            if !coachMarkGuideSeen && guideStep == nil {
+            if let userId, !AppSettings.hasSeenGuide(userId: userId), guideStep == nil {
                 startGuide()
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .startCoachMarkGuide)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .startOnboardingGuide)) { _ in
             startGuide()
         }
         .onAppear {
@@ -78,23 +85,27 @@ struct ContentView: View {
     }
 
     private func startGuide() {
-        guideStep = 0
-        selectedTab = CoachMarkGuide.steps[0].tab
+        moveGuide(to: 0)
+    }
+
+    private func moveGuide(to step: Int) {
+        guard OnboardingGuide.steps.indices.contains(step) else { return }
+        guideStep = step
+        selectedTab = OnboardingGuide.steps[step].tab
     }
 
     private func advanceGuide() {
         guard let step = guideStep else { return }
-        if step + 1 >= CoachMarkGuide.steps.count {
+        if step + 1 >= OnboardingGuide.steps.count {
             finishGuide()
         } else {
-            guideStep = step + 1
-            selectedTab = CoachMarkGuide.steps[step + 1].tab
+            moveGuide(to: step + 1)
         }
     }
 
     private func finishGuide() {
         guideStep = nil
-        coachMarkGuideSeen = true
+        if let userId { AppSettings.markGuideSeen(userId: userId) }
         selectedTab = 0
     }
 

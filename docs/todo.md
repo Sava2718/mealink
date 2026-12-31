@@ -4,7 +4,8 @@
 
 ## リリース
 
-- [ ] 利用規約・プライバシーポリシーの運営者名・連絡先メールアドレスを実値にし、公開 URL を用意する（現在はアプリ内蔵版が「mealink運営者」/ `support@example.com` のまま）
+- [ ] 【審査前に必須】問い合わせ用メールアドレスを用意して差し替える（公開されるので普段使いとは別のもの）。今は `support@example.com` のままで、直す箇所は `mealink/privacy_policy.md`・`mealink/terms_of_service.md`・`mealink/AppSettings.swift` の `supportEmail` の3つ
+- [ ] 利用規約・プライバシーポリシーの公開 URL を用意する（App Store Connect に登録する）
 - [ ] App Store Connect 登録（説明文・スクリーンショット・App Privacy）と審査提出
 
 ## 機能
@@ -23,4 +24,3 @@
 - [ ] 在庫表示への換算併記（0.7パック（約700ml）等）と Figma 該当画面への反映
 - [ ] DB棚卸しの要確認分を実データで確認する: 推定テーブルの実カラム（profiles / recipe_steps / favorites / cooking_events / meal_records / meal_record_recipes / leftover_stock / daily_plans / daily_plan_recipes）、`ingredients.merged_into_id` / `icon_emoji`、`recipes.description` / `difficulty` の値の有無。検証クエリは docs/DB.md 末尾
 - [ ] 総称で登録済みの在庫（既存ユーザーの「豚肉」「鶏肉」「きのこ」等のユーザー固有食材）を、具体的なマスタ食材に置き換える方法を決める
-- [ ] アカウント削除時にユーザー固有食材も消す: `ingredients.owner_user_id` / `recipes.owner_user_id` に auth.users への外部キーが無く、退会後も自分で追加した食材名が残る（在庫・プロフィール等は連動して消えることを2026-12-31確認）

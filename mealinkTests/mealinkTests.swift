@@ -85,3 +85,23 @@ struct UnitOptionsTests {
         }
     }
 }
+
+@MainActor
+struct OnboardingGuideTests {
+
+    @Test func guideIsTrackedPerAccount() {
+        let first = UUID()
+        let second = UUID()
+        #expect(!AppSettings.hasSeenGuide(userId: first))
+        AppSettings.markGuideSeen(userId: first)
+        #expect(AppSettings.hasSeenGuide(userId: first))
+        // 同じ端末でも、別アカウントには出る
+        #expect(!AppSettings.hasSeenGuide(userId: second))
+        UserDefaults.standard.removeObject(forKey: "onboarding_guide_seen_\(first.uuidString.lowercased())")
+    }
+
+    @Test func stepsPointAtExistingTabs() {
+        #expect(!OnboardingGuide.steps.isEmpty)
+        #expect(OnboardingGuide.steps.allSatisfy { (0..<5).contains($0.tab) })
+    }
+}

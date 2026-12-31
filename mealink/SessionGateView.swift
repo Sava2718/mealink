@@ -52,7 +52,7 @@ struct SessionGateView: View {
                 onboardingState = .ready
             }
         case .ready:
-            ContentView(showOnboardingWelcome: showOnboardingWelcome) {
+            ContentView(userId: currentUserId, showOnboardingWelcome: showOnboardingWelcome) {
                 showOnboardingWelcome = false
             }
         case .failed(let message):
@@ -76,7 +76,8 @@ struct SessionGateView: View {
             return
         }
 
-        if !force, loadedProfileUserId == userId, onboardingState.isResolved {
+        // ログイン直後は通知が続けて届くため、同じユーザーを読み込み中・読み込み済みなら何もしない
+        if !force, loadedProfileUserId == userId, onboardingState != .idle {
             return
         }
 
@@ -91,8 +92,11 @@ struct SessionGateView: View {
 
         do {
             let profile = try await repository.ensureProfile(userId: userId)
+            // 待っている間にログアウト・別アカウントに切り替わっていたら、古い結果は捨てる
+            guard loadedProfileUserId == userId else { return }
             onboardingState = profile.onboardedAt == nil ? .needsOnboarding(userId) : .ready
         } catch {
+            guard loadedProfileUserId == userId else { return }
             onboardingState = .failed(error.localizedDescription)
         }
 #else
@@ -120,15 +124,6 @@ private enum OnboardingGateState: Equatable {
     case needsOnboarding(UUID)
     case ready
     case failed(String)
-
-    var isResolved: Bool {
-        switch self {
-        case .needsOnboarding, .ready, .failed:
-            return true
-        case .idle, .loading:
-            return false
-        }
-    }
 }
 
 private struct OnboardingGateLoadingView: View {

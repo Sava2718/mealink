@@ -50,14 +50,22 @@ final class ProfileRepository: ProfileRepositoryProtocol {
             return profile
         }
 
-        let payload = ProfileInsertPayload(id: userId)
-        let response = try await client
-            .from("profiles")
-            .insert(payload, returning: .representation)
-            .single()
-            .execute()
+        do {
+            let payload = ProfileInsertPayload(id: userId)
+            let response = try await client
+                .from("profiles")
+                .insert(payload, returning: .representation)
+                .single()
+                .execute()
 
-        return try JSONDecoderUtil.decode(UserProfile.self, from: response.data)
+            return try JSONDecoderUtil.decode(UserProfile.self, from: response.data)
+        } catch {
+            // 別の処理が先に作っていた場合（重複エラー）は、できているものを使う
+            if let profile = try await fetchProfile(userId: userId) {
+                return profile
+            }
+            throw error
+        }
     }
 
     func markOnboarded(userId: UUID, version: String) async throws -> UserProfile {

@@ -311,6 +311,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `20261231_unify_today_dinner_shortage.sql` | 実行済み（2026-12-31。`rpc_today_dinner_recipes` の不足数を不足判定ビューから数えるよう変更） |
 | `20261231_unspecified_seasoning_shortage.sql` | 実行済み（2026-12-31。「適量」の調味料も在庫に無ければ不足に数える） |
 | `20261231_seasoning_tiers_and_basic_set.sql` | 実行済み（2026-12-31。`seasoning_role` 追加、食材がそろえば作れる判定に変更、基本調味料22件を全ユーザーに投入。不足判定ビュー・RPC 3本の最新定義） |
+| `20261231_delete_owned_data_with_account.sql` | 実行済み（2026-12-31。`ingredients` / `recipes` の `owner_user_id` に auth.users への外部キー（ON DELETE CASCADE）を追加し、退会済みユーザーの食材4件を削除） |
 
 ## 検証クエリ
 

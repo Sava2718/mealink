@@ -138,14 +138,69 @@ private struct WelcomeAuthView: View {
                     .padding(.top, 14)
             }
 
-            Text("続行することで、利用規約とプライバシーポリシーに同意したものとみなされます。")
-                .font(.system(size: 11))
-                .foregroundStyle(Color.muted)
-                .lineSpacing(4)
+            LegalConsentText()
                 .padding(.top, 18)
                 .padding(.bottom, 26)
         }
         .padding(.horizontal, 32)
+    }
+}
+
+// MARK: - Legal Consent
+
+/// 登録前に読めるよう、文中の「利用規約」「プライバシーポリシー」をタップで開けるようにする
+private struct LegalConsentText: View {
+    @State private var openedDocument: LegalDocument?
+
+    private enum LegalDocument: String, Identifiable {
+        case terms
+        case privacy
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .terms:   return "利用規約"
+            case .privacy: return "プライバシーポリシー"
+            }
+        }
+
+        var resourceName: String {
+            switch self {
+            case .terms:   return "terms_of_service"
+            case .privacy: return "privacy_policy"
+            }
+        }
+    }
+
+    var body: some View {
+        Text(consentText)
+            .font(.system(size: 12))
+            .foregroundStyle(Color.sub)
+            .tint(Color.ink)
+            .lineSpacing(5)
+            .environment(\.openURL, OpenURLAction { url in
+                guard let host = url.host, let document = LegalDocument(rawValue: host) else {
+                    return .systemAction
+                }
+                openedDocument = document
+                return .handled
+            })
+            .sheet(item: $openedDocument) { document in
+                LegalDocumentView(title: document.title, resourceName: document.resourceName)
+            }
+    }
+
+    private var consentText: AttributedString {
+        AttributedString("続行することで、") + link(to: .terms) + AttributedString("と")
+            + link(to: .privacy) + AttributedString("に同意したものとみなされます。")
+    }
+
+    private func link(to document: LegalDocument) -> AttributedString {
+        var text = AttributedString(document.title)
+        text.link = URL(string: "mealink-legal://\(document.rawValue)")
+        text.underlineStyle = .single
+        return text
     }
 }
 
