@@ -105,3 +105,37 @@ struct OnboardingGuideTests {
         #expect(OnboardingGuide.steps.allSatisfy { (0..<5).contains($0.tab) })
     }
 }
+
+/// 買う時の単位・在庫に入れる量・保存場所（値は食材マスタのもの）
+@MainActor
+struct IngredientUnitsTests {
+    private let egg = IngredientUnits(unit: "個", subUnit: "パック", subUnitAmount: 10)
+    private let milk = IngredientUnits(unit: "パック", subUnit: "本", subUnitAmount: 1)
+    private let cabbage = IngredientUnits(unit: "玉", subUnit: nil, subUnitAmount: nil)
+
+    @Test func purchaseUnitComesFromMaster() {
+        #expect(egg.purchaseUnit == "パック")
+        #expect(milk.purchaseUnit == "パック")
+        #expect(cabbage.purchaseUnit == "玉")
+    }
+
+    @Test func boughtAmountBecomesRecipeUnitInStock() {
+        let pack = egg.stockAmount(quantity: 1, unit: "パック")
+        #expect(pack.quantity == 10)
+        #expect(pack.unit == "個")
+        // もともとレシピの単位で書いたものは、そのまま入る
+        let pieces = egg.stockAmount(quantity: 3, unit: "個")
+        #expect(pieces.quantity == 3)
+        #expect(pieces.unit == "個")
+        let whole = cabbage.stockAmount(quantity: 2, unit: "玉")
+        #expect(whole.quantity == 2)
+        #expect(whole.unit == "玉")
+    }
+
+    @Test func storageTypeMapsToLocation() {
+        #expect(StorageLocation.label(storageType: "pantry") == "常温")
+        #expect(StorageLocation.label(storageType: "freezer") == "冷凍")
+        #expect(StorageLocation.label(storageType: "fridge") == "冷蔵")
+        #expect(StorageLocation.label(storageType: nil) == "冷蔵")
+    }
+}

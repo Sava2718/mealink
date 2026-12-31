@@ -47,7 +47,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `id` | 主キー。在庫・レシピ材料からの参照先 | 必須 |
 | `name` | 表示名。検索・サジェスト表示（`SupabaseInventoryRepository`） | 必須 |
 | `category` | 分類表示・絵文字・並び順（`DataProvider`、`InventoryView`）。既存 taxonomy は `野菜` / `肉類` / `調味料` / `魚介類` / `卵・乳製品` / `主食・粉類` / `加工食品` / `その他` / `果物` / `飲み物`（2026-12-30 時点で合計156件 = master 150 + user 6）。改名しない | 必須 |
-| `unit` | メイン単位（表示・在庫の単位。牛乳=パック、豆腐=丁、卵=個）。サジェスト・消費換算（`InventoryDeductionService`） | 必須 |
+| `unit` | メイン単位（レシピ・在庫の単位。牛乳=パック、豆腐=丁、卵=個）。サジェスト・消費換算（`InventoryDeductionService`） | 必須 |
 | `created_at` | コード未参照。監査用 | 保持 |
 | `normalized_name` | 重複チェック・検索キー（trim + lowercase）。表示には使わない（`SupabaseInventoryRepository`） | 必須 |
 | `scope` | `master` / `user`。検索の絞り込み条件 | 必須 |
@@ -55,14 +55,14 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `owner_user_id` | ユーザー固有食材の所有者。絞り込み・登録 | 必須 |
 | `merged_into_id` | コード未参照。名寄せ（統合先）用に用意された列。値が入っている行があるか要確認 | 保持（要確認） |
 | `name_kana` | 読み仮名（ひらがな統一）。検索・一致判定 | 必須 |
-| `storage_type` | 保存場所の種別。**英語で管理**: `fridge` / `pantry` / `freezer`。ユーザー登録時のデフォルト書き込みのみで、読み取りは未実装（保存場所選択UIの初期値にする想定 → [todo.md](todo.md)） | 必須 |
+| `storage_type` | 保存場所の種別。**英語で管理**: `fridge` / `pantry` / `freezer`。買い物完了時に在庫の `location` を決める（`ShoppingListRepository.addItemToInventory`） | 必須 |
 | `icon_emoji` | コード未参照（絵文字は `DataProvider.emojiFor` が category から決めている）。マスタ資産として残すか、表示に使うか要判断 | 保持（要確認） |
 | `name_kana_plain` | 濁音を清音化した検索用読み（`searchIngredients` の `ilike` 条件） | 必須 |
 | `default_shelf_days` | 標準日持ち日数。購入日 + この日数で鮮度推定（`DataProvider` → `FreshnessEstimator`） | 必須 |
 | `base_unit` | 換算の物差し（`g` / `ml` / `個`）。消費換算 | 必須 |
 | `standard_amount` | `unit` 1つあたりの `base_unit` 量（牛乳1パック=1000ml、卵1個=約80g）。消費換算 | 必須 |
-| `sub_unit` | 買い物単位（卵=パック、牛乳=本）。消費換算 | 必須 |
-| `sub_unit_amount` | `sub_unit` 1つあたりの `unit` 量（卵1パック=10個、牛乳1本=1パック、鶏手羽元1本=0.125パック。「1パック=8本」の8を入れない）。消費換算 | 必須 |
+| `sub_unit` | 買う時の単位（卵=パック、豚こま切れ肉=パック）。`unit` より小さい単位は入れない。空なら `unit` のまま買う。買い物リストの単位・消費換算 | 必須 |
+| `sub_unit_amount` | `sub_unit` 1つあたりの `unit` 量（卵1パック=10個、鶏手羽元1パック=8本、豚こま切れ肉1パック=200g）。買い物完了時に在庫の量へ直す時と、消費換算 | 必須 |
 | `seasoning_role` | 調味料の役割。`basic`=全ユーザーの在庫に最初から入れる / `key`=無いと「作れない」扱いにする味の決め手 / null=その他。調味料を追加する時に判断して入れる | 必須 |
 
 2026-12-30 時点で `unit` / `base_unit` / `standard_amount` / `storage_type` の NULL は 0 件。
@@ -297,6 +297,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `20261230_ingredient_unit_basis.sql` | 実行済み（単位基盤・実機確認済み） |
 | `20261230_name_kana_hiragana.sql` | 実行済み（全件ひらがな化をユーザー確認済み） |
 | `20261230_fix_storage_and_milk_unit.sql` | storage_type 英語化はユーザー実施済み。本単位は実機確認済み |
+| `20261231_purchase_units.sql` | 実行済み（2026-12-31。買う時の単位を食材マスタに入れる。72件更新） |
 | `20261231_drop_unused_columns.sql` | 実行済み（2026-12-31。`default_shelf_life_days` 削除、`sort_order` 追加を確認） |
 | `20261231_drop_travel_tables.sql` | 実行済み（2026-12-31。0行・コード参照なしの travel_trips / travel_pins を削除） |
 | `20261231_add_ingredients_bulk.sql` | 実行済み（2026-12-31。master 150→221） |

@@ -16,6 +16,12 @@ struct IngredientSuggestion: Identifiable, Equatable {
     let unit: String?
     var normalizedName: String? = nil
     var nameKana: String? = nil
+    var subUnit: String? = nil
+    var subUnitAmount: Double? = nil
+
+    var units: IngredientUnits {
+        IngredientUnits(unit: unit, subUnit: subUnit, subUnitAmount: subUnitAmount)
+    }
 
     /// 入力名と完全一致／正規化一致するか（表記揺れの自動紐づけ用）
     func matchesExactly(_ input: String) -> Bool {
@@ -60,7 +66,7 @@ func searchIngredients(keyword: String) async throws -> [IngredientSuggestion] {
 
     let response = try await client
         .from("ingredients")
-        .select("id,name,category,unit,scope,status,owner_user_id,normalized_name,name_kana")
+        .select("id,name,category,unit,sub_unit,sub_unit_amount,scope,status,owner_user_id,normalized_name,name_kana")
         .or("normalized_name.ilike.\(norm)%,name.ilike.%\(raw)%,name_kana.ilike.%\(norm)%,name_kana_plain.ilike.%\(plain)%")
         .or("and(scope.eq.master,status.eq.active),and(scope.eq.user,owner_user_id.eq.\(uid.uuidString),status.in.(active,pending))")
         .order("name", ascending: true)
@@ -97,7 +103,7 @@ private func devoiceKana(_ input: String) -> String {
         let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let dupResponse = try await client
             .from("ingredients")
-            .select("id,name,category,unit,scope,status,owner_user_id,normalized_name,name_kana")
+            .select("id,name,category,unit,sub_unit,sub_unit_amount,scope,status,owner_user_id,normalized_name,name_kana")
             .eq("scope", value: "user")
             .eq("owner_user_id", value: uid.uuidString) // クエリ条件は文字列で渡す必要がある
             .eq("normalized_name", value: normalized)
@@ -242,9 +248,15 @@ private struct IngredientRow: Decodable {
     let owner_user_id: UUID?
     let normalized_name: String?
     let name_kana: String?
+    let sub_unit: String?
+    let sub_unit_amount: Double?
 
     func toSuggestion() -> IngredientSuggestion {
-        IngredientSuggestion(id: id, name: name, category: category, unit: unit, normalizedName: normalized_name, nameKana: name_kana)
+        IngredientSuggestion(
+            id: id, name: name, category: category, unit: unit,
+            normalizedName: normalized_name, nameKana: name_kana,
+            subUnit: sub_unit, subUnitAmount: sub_unit_amount
+        )
     }
 }
 

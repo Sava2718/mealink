@@ -1220,6 +1220,8 @@ private struct ShoppingListView: View {
     @State private var unit = ""
     @State private var suggestions: [IngredientSuggestion] = []
     @State private var selectedIngredient: IngredientSuggestion?
+    /// 候補を選んだ時に自動で入れた単位。品名を変えたら戻すために覚えておく
+    @State private var autoFilledUnit: String?
     @State private var isLoading = false
     @State private var isSubmitting = false
     @State private var errorMessage: String?
@@ -1237,6 +1239,9 @@ private struct ShoppingListView: View {
     @State private var finishClassifications: [ShoppingFinishClassification] = []
     @State private var showFinishSheet = false
     @State private var isPreparingFinish = false
+    /// チェックが無いままゴミ箱を押した時の案内
+    @State private var showsTrashHint = false
+    @State private var trashHintTask: Task<Void, Never>?
 
     private let inventoryRepository = SupabaseInventoryRepository()
 
@@ -1285,14 +1290,12 @@ private struct ShoppingListView: View {
                     .padding(.vertical, 44)
                     .padding(.horizontal, 22)
                 } else {
-                    todoSummary
-                    bulkActionsSection
                     // チェックしても移動しないよう、セクション分けせず1つのリストで表示する
                     shoppingItemsSection(title: "リスト", items: orderedItems)
                 }
             }
             .padding(.top, Spacing.xl)
-            .padding(.bottom, 100)
+            .padding(.bottom, 150)
         }
         .background(Color.bg)
         .navigationBarBackButtonHidden(true)
@@ -1322,27 +1325,79 @@ private struct ShoppingListView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .overlay(alignment: .bottom) {
-            if let undoState {
-                HStack(spacing: 14) {
-                    Text("\(undoState.entries.count)件を在庫に追加しました")
+        .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: 12) {
+                if let undoState {
+                    undoBanner(undoState)
+                } else if showsTrashHint {
+                    Text("買ったものにチェックを付けてから押してください")
                         .font(Typography.caption)
                         .foregroundStyle(Color.bg)
-                        .lineLimit(1)
-                    Spacer()
-                    Button("取り消す") {
-                        Task { await undoFinishShopping() }
-                    }
-                    .font(Typography.captionSemibold)
-                    .foregroundStyle(Color.bg)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color.ink)
+                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Color.ink)
-                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
-                .padding(.horizontal, 22)
-                .padding(.bottom, 24)
+                trashButton
             }
+            .padding(.horizontal, 22)
+            // 下のタブバー（高さ50）に隠れない位置に置く
+            .padding(.bottom, 66)
+        }
+    }
+
+    /// 左下に常に置くゴミ箱。チェック済みの項目を仕分け確認に回し、リストから消して食品は在庫に入れる
+    private var trashButton: some View {
+        let isActive = !checkedItems.isEmpty
+        return Button {
+            if isActive {
+                Task { await prepareFinishShopping() }
+            } else {
+                showTrashHint()
+            }
+        } label: {
+            Image(systemName: isPreparingFinish ? "hourglass" : "trash")
+                .font(.system(size: 19, weight: .light))
+                .foregroundStyle(isActive ? Color.bg : Color.muted)
+                .frame(width: 52, height: 52)
+                .background(isActive ? Color.ink : Color.bg)
+                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+                .overlay(
+                    RoundedRectangle(cornerRadius: CornerRadius.v2)
+                        .stroke(isActive ? Color.ink : Color.hairlineStrong, lineWidth: 0.5)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(isPreparingFinish || isLoading)
+        .accessibilityLabel("チェックした項目を削除して在庫に追加")
+    }
+
+    private func undoBanner(_ state: ShoppingUndoState) -> some View {
+        HStack(spacing: 14) {
+            Text("\(state.entries.count)件を在庫に追加しました")
+                .font(Typography.caption)
+                .foregroundStyle(Color.bg)
+                .lineLimit(1)
+            Spacer()
+            Button("取り消す") {
+                Task { await undoFinishShopping() }
+            }
+            .font(Typography.captionSemibold)
+            .foregroundStyle(Color.bg)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color.ink)
+        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.v2))
+    }
+
+    private func showTrashHint() {
+        showsTrashHint = true
+        trashHintTask?.cancel()
+        trashHintTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            showsTrashHint = false
         }
     }
 
@@ -1355,20 +1410,8 @@ private struct ShoppingListView: View {
         }
     }
 
-    private var foodItems: [ShoppingListItem] {
-        orderedItems.filter { $0.isFood == true || $0.ingredientId != nil }
-    }
-
     private var checkedItems: [ShoppingListItem] {
         orderedItems.filter(\.isChecked)
-    }
-
-    private var remainingCount: Int {
-        items.filter { !$0.isChecked }.count
-    }
-
-    private var checkedCount: Int {
-        items.filter(\.isChecked).count
     }
 
     private func shoppingItemsSection(title: String, items sectionItems: [ShoppingListItem]) -> some View {
@@ -1431,9 +1474,11 @@ private struct ShoppingListView: View {
             Text("買い物リスト")
                 .font(.custom("HiraMinProN-W6", size: 26))
                 .foregroundStyle(Color.ink)
-            Text(items.isEmpty ? "買い足したい食材を追加できます" : "\(remainingCount) remaining · \(checkedCount) checked")
-                .font(.system(size: 12))
-                .foregroundStyle(Color.sub)
+            if items.isEmpty {
+                Text("買い足したい食材を追加できます")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.sub)
+            }
         }
         .padding(.horizontal, 22)
         .padding(.top, 28)
@@ -1510,7 +1555,7 @@ private struct ShoppingListView: View {
                                     .font(Typography.bodySerifSm)
                                     .foregroundStyle(Color.ink)
                                 Spacer()
-                                Text(suggestion.unit ?? "")
+                                Text(suggestion.units.purchaseUnit)
                                     .font(Typography.caption)
                                     .foregroundStyle(Color.muted)
                             }
@@ -1550,41 +1595,6 @@ private struct ShoppingListView: View {
                 )
         }
         .buttonStyle(.plain)
-    }
-
-    private var todoSummary: some View {
-        HStack(spacing: 10) {
-            ShoppingListSummaryPill(title: "未完了", value: remainingCount)
-            ShoppingListSummaryPill(title: "チェック済み", value: checkedCount)
-            ShoppingListSummaryPill(title: "食材", value: foodItems.count)
-        }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 12)
-    }
-
-    private var bulkActionsSection: some View {
-        Group {
-            if checkedCount > 0 {
-                HStack(spacing: 10) {
-                    Button {
-                        Task { await uncheckAllItems() }
-                    } label: {
-                        Label("全解除", systemImage: "arrow.uturn.backward")
-                    }
-                    .buttonStyle(ShoppingListCompactButtonStyle())
-
-                    Button(role: .destructive) {
-                        Task { await prepareFinishShopping() }
-                    } label: {
-                        Label(isPreparingFinish ? "仕分け中" : "削除して在庫に追加", systemImage: "trash")
-                    }
-                    .buttonStyle(ShoppingListCompactButtonStyle(color: .clay))
-                    .disabled(isPreparingFinish)
-                }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 18)
-            }
-        }
     }
 
     private func reload() async {
@@ -1668,7 +1678,15 @@ private struct ShoppingListView: View {
         }
     }
 
+    private func clearAutoFilledUnit() {
+        if let autoFilledUnit, unit == autoFilledUnit { unit = "" }
+        autoFilledUnit = nil
+    }
+
     private func onIngredientNameChanged(_ text: String) {
+        // 候補を選んで品名が入っただけの時は、選択を消さず再検索もしない
+        if let selectedIngredient, selectedIngredient.name == text { return }
+        clearAutoFilledUnit()
         selectedIngredient = nil
         successMessage = nil
         // 辞書に覚えている文字列なら、区分トグルの初期値に反映する
@@ -1705,7 +1723,12 @@ private struct ShoppingListView: View {
         isFoodInput = true
         hasManuallySelectedFoodKind = true
         ingredientName = suggestion.name
-        unit = suggestion.unit ?? unit
+        // 買う時の単位を入れる（卵=パック）。数量は変えない。
+        // 先に「300 g」のようにレシピの単位で書いてあれば、それを残す
+        if !suggestion.units.purchaseUnit.isEmpty, unit.isEmpty || unit != suggestion.unit {
+            unit = suggestion.units.purchaseUnit
+            autoFilledUnit = unit
+        }
         suggestions = []
     }
 
@@ -1722,7 +1745,6 @@ private struct ShoppingListView: View {
         defer { isSubmitting = false }
 
         do {
-            let amount = Double(quantity) ?? 1
             let isFood = isFoodInput
             // 食品のときだけ、候補をタップしていなくても完全一致／正規化一致で自動で紐づける
             let linked: IngredientSuggestion?
@@ -1734,12 +1756,13 @@ private struct ShoppingListView: View {
                 linked = await exactMatchIngredient(name: name)
             }
             let savedName = linked?.name ?? name
+            let amount = Double(quantity) ?? 1
             try await repository.addItem(
                 ShoppingListInsertRequest(
                     ingredientId: linked?.id,
                     name: savedName,
                     quantity: amount > 0 ? amount : 1,
-                    unit: unit.isEmpty ? (linked?.unit ?? "") : unit,
+                    unit: unit.isEmpty ? (linked?.units.purchaseUnit ?? "") : unit,
                     source: "manual",
                     sourceRecipeId: nil,
                     isFood: isFood
@@ -1758,6 +1781,7 @@ private struct ShoppingListView: View {
             ingredientName = ""
             quantity = "1"
             unit = ""
+            autoFilledUnit = nil
             selectedIngredient = nil
             suggestions = []
             isFoodInput = true
@@ -1784,7 +1808,7 @@ private struct ShoppingListView: View {
             if linkedId == nil, let match = await exactMatchIngredient(name: name) {
                 linkedId = match.id
                 linkedName = match.name
-                if linkedUnit.isEmpty { linkedUnit = match.unit ?? "" }
+                if linkedUnit.isEmpty { linkedUnit = match.units.purchaseUnit }
             }
             try await repository.updateItem(
                 id: item.id,
@@ -1861,7 +1885,7 @@ private struct ShoppingListView: View {
                    let match = await exactMatchIngredient(name: item.name) {
                     ingredientId = match.id
                     ingredientName = match.name
-                    ingredientUnit = match.unit
+                    ingredientUnit = match.units.purchaseUnit
                 }
                 classifications.append(
                     ShoppingFinishClassification(
@@ -1898,7 +1922,7 @@ private struct ShoppingListView: View {
                         item: item,
                         ingredientId: match.id,
                         ingredientName: match.name,
-                        ingredientUnit: match.unit,
+                        ingredientUnit: match.units.purchaseUnit,
                         isFood: true
                     )
                 )
@@ -1945,7 +1969,7 @@ private struct ShoppingListView: View {
                         let created = try await inventoryRepository.insertUserIngredient(name: item.name)
                         ingredientId = created.id
                         ingredientName = created.name
-                        ingredientUnit = created.unit
+                        ingredientUnit = created.units.purchaseUnit
                     }
                     guard let resolvedIngredientId = ingredientId else {
                         throw ShoppingListInventoryError.notLinkedIngredient
@@ -1974,7 +1998,7 @@ private struct ShoppingListView: View {
                         createdAt: item.createdAt,
                         sortOrder: item.sortOrder
                     )
-                    let inventoryId = try await repository.addItemToInventory(target, defaultLocation: "冷蔵")
+                    let inventoryId = try await repository.addItemToInventory(target)
                     undoEntries.append(ShoppingUndoEntry(itemId: item.id, inventoryId: inventoryId))
                     dictionaryEntries.append(
                         UserItemDictionaryUpsert(
@@ -2011,23 +2035,6 @@ private struct ShoppingListView: View {
             errorMessage = error.localizedDescription
             await reload()
             showUndo(entries: undoEntries)
-        }
-    }
-
-    private func uncheckAllItems() async {
-        guard let repository else { return }
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-
-        do {
-            let count = try await repository.uncheckAllItems()
-            successMessage = count > 0 ? "\(count)件のチェックを解除しました" : "解除する項目がありません"
-            await reload()
-            try? await Task.sleep(for: .seconds(2))
-            successMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 
@@ -2279,28 +2286,6 @@ private enum ShoppingListMoveDirection {
     case down
 }
 
-private struct ShoppingListSummaryPill: View {
-    let title: String
-    let value: Int
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(Typography.caption)
-                .foregroundStyle(Color.sub)
-            Text("\(value)")
-                .font(Typography.captionSemibold)
-                .foregroundStyle(Color.ink)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 9)
-        .overlay(
-            RoundedRectangle(cornerRadius: CornerRadius.v2)
-                .stroke(Color.hairlineStrong, lineWidth: 0.5)
-        )
-    }
-}
-
 private struct ShoppingListCompactButtonStyle: ButtonStyle {
     var color: Color = .ink
 
@@ -2427,7 +2412,7 @@ private struct ShoppingListEditSheet: View {
                                         .font(Typography.bodySerifSm)
                                         .foregroundStyle(Color.ink)
                                     Spacer()
-                                    Text(suggestion.unit ?? "")
+                                    Text(suggestion.units.purchaseUnit)
                                         .font(Typography.caption)
                                         .foregroundStyle(Color.muted)
                                 }
@@ -2521,7 +2506,9 @@ private struct ShoppingListEditSheet: View {
         searchTask?.cancel()
         suppressNameSearch = true
         name = suggestion.name
-        unit = suggestion.unit ?? unit
+        if !suggestion.units.purchaseUnit.isEmpty, unit.isEmpty || unit != suggestion.unit {
+            unit = suggestion.units.purchaseUnit
+        }
         linkedIngredientId = suggestion.id
         suggestions = []
     }

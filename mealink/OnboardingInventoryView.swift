@@ -280,7 +280,7 @@ final class OnboardingInventoryViewModel: ObservableObject {
             OnboardingIngredient(name: "しょうが", unit: "かけ", amountPerTap: 4, tapLabel: "1個 約4かけ")
         ]),
         OnboardingSection(title: "米・麺", ingredients: [
-            OnboardingIngredient(name: "米", unit: "kg", tapLabel: "1kg", location: "常温"),
+            OnboardingIngredient(name: "米", unit: "合", amountPerTap: 6.67, tapLabel: "1kg 約6.7合", location: "常温"),
             OnboardingIngredient(name: "パスタ", unit: "g", amountPerTap: 500, tapLabel: "1袋 約500g", location: "常温")
         ])
     ]

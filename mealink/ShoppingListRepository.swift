@@ -132,10 +132,9 @@ protocol ShoppingListRepository {
     func deleteItem(id: UUID) async throws
     func updateSortOrder(orderedIds: [UUID]) async throws
     func clearCheckedItems() async throws -> Int
-    func uncheckAllItems() async throws -> Int
-    func addCheckedItemsToInventory(itemIds: [UUID], defaultLocation: String) async throws -> Int
-    /// チェックと同時に1件を在庫へ追加し、追加した inventory の id を返す（Undo用）
-    func addItemToInventory(_ item: ShoppingListItem, defaultLocation: String) async throws -> UUID
+    /// 1件を在庫へ追加し、追加した inventory の id を返す（Undo用）。
+    /// 保存場所と単位は食材マスタに合わせる（卵1パック → 冷蔵に10個）
+    func addItemToInventory(_ item: ShoppingListItem) async throws -> UUID
     /// addItemToInventory の取り消し（在庫行を消し、リスト項目を未チェックに戻す）
     func undoAddItemToInventory(itemId: UUID, inventoryId: UUID) async throws
     /// 仕分け辞書の取得。テーブル未作成などで失敗した場合は呼び出し側で辞書なしとして扱う
@@ -309,70 +308,25 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
         return targets.count
     }
 
-    func uncheckAllItems() async throws -> Int {
-        let targets = try await fetchActiveItems().filter(\.isChecked)
-        guard !targets.isEmpty else { return 0 }
-
-        for item in targets {
-            try await updateChecked(id: item.id, isChecked: false)
-        }
-
-        return targets.count
-    }
-
-    func addCheckedItemsToInventory(itemIds: [UUID], defaultLocation: String = "冷蔵") async throws -> Int {
-        let uid = try requireUserId()
-        let activeItems = try await fetchActiveItems()
-        let selectedIds = Set(itemIds)
-        let targets = activeItems.filter { $0.isChecked && $0.ingredientId != nil && selectedIds.contains($0.id) }
-        guard !targets.isEmpty else { return 0 }
-
-        let today = DateFormatterUtil.todayString()
-        let inventoryRows = targets.compactMap { item -> ShoppingInventoryInsertPayload? in
-            guard let ingredientId = item.ingredientId else { return nil }
-            return ShoppingInventoryInsertPayload(
-                id: UUID(),
-                ingredients_id: ingredientId,
-                quantity: item.amount,
-                unit: item.unit,
-                expires_at: nil,
-                location: defaultLocation,
-                user_id: uid,
-                purchased_at: today
-            )
-        }
-
-        _ = try await client
-            .from("inventory")
-            .insert(inventoryRows, returning: .minimal)
-            .execute()
-
-        let now = ISO8601DateFormatter().string(from: Date())
-        for item in targets {
-            _ = try await client
-                .from("shopping_list_items")
-                .update(ShoppingListAddedPayload(added_to_inventory_at: now, checked_at: nil))
-                .eq("id", value: item.id.uuidString)
-                .eq("user_id", value: uid.uuidString)
-                .execute()
-        }
-
-        return targets.count
-    }
-
-    func addItemToInventory(_ item: ShoppingListItem, defaultLocation: String = "冷蔵") async throws -> UUID {
+    func addItemToInventory(_ item: ShoppingListItem) async throws -> UUID {
         let uid = try requireUserId()
         guard let ingredientId = item.ingredientId else {
             throw ShoppingListInventoryError.notLinkedIngredient
         }
+        let master = try await fetchStockRule(ingredientId: ingredientId)
+        let stock = IngredientUnits(
+            unit: master?.unit,
+            subUnit: master?.sub_unit,
+            subUnitAmount: master?.sub_unit_amount
+        ).stockAmount(quantity: item.amount, unit: item.unit)
         let inventoryId = UUID()
         let row = ShoppingInventoryInsertPayload(
             id: inventoryId,
             ingredients_id: ingredientId,
-            quantity: item.amount,
-            unit: item.unit,
+            quantity: stock.quantity,
+            unit: stock.unit,
             expires_at: nil,
-            location: defaultLocation,
+            location: StorageLocation.label(storageType: master?.storage_type),
             user_id: uid,
             purchased_at: DateFormatterUtil.todayString()
         )
@@ -436,6 +390,24 @@ final class SupabaseShoppingListRepository: ShoppingListRepository {
             .from("user_item_dictionary")
             .upsert(payloads, onConflict: "user_id,normalized_name", returning: .minimal)
             .execute()
+    }
+
+    /// 在庫に入れる時に使う、食材マスタの保存場所と単位
+    private struct StockRuleRow: Decodable {
+        let storage_type: String?
+        let unit: String?
+        let sub_unit: String?
+        let sub_unit_amount: Double?
+    }
+
+    private func fetchStockRule(ingredientId: UUID) async throws -> StockRuleRow? {
+        let response = try await client
+            .from("ingredients")
+            .select("storage_type,unit,sub_unit,sub_unit_amount")
+            .eq("id", value: ingredientId.uuidString)
+            .limit(1)
+            .execute()
+        return try JSONDecoderUtil.decode([StockRuleRow].self, from: response.data).first
     }
 
     private func requireUserId() throws -> UUID {
