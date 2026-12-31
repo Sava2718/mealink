@@ -723,6 +723,7 @@ private struct EditableIngredientRow: View {
                     EyebrowText(text: "量")
                     TextField("1", text: $ingredient.amountText)
                         .keyboardType(.decimalPad)
+                        .keyboardDoneButton()
                         .font(.custom("HiraMinProN-W3", size: 16))
                         .foregroundStyle(Color.ink)
                         .padding(.bottom, 8)

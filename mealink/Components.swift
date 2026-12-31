@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 // MARK: - Category Chip
 
@@ -596,5 +597,24 @@ extension Color {
         let g = Double((rgbValue & 0x00FF00) >> 8) / 255
         let b = Double(rgbValue & 0x0000FF) / 255
         self.init(red: r, green: g, blue: b)
+    }
+}
+
+// MARK: - Keyboard Done Button
+
+extension View {
+    /// 数字キーボード（decimalPad等、閉じるキーが無いもの）に「完了」ボタンを付ける
+    func keyboardDoneButton() -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完了") {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil, from: nil, for: nil
+                    )
+                }
+            }
+        }
     }
 }

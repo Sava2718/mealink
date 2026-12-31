@@ -520,6 +520,7 @@ struct ManualInputFormCard: View {
                             .font(.custom("HiraMinProN-W3", size: 18))
                             .foregroundStyle(Color.ink)
                             .keyboardType(.decimalPad)
+                            .keyboardDoneButton()
                             .padding(.bottom, 8)
                             .overlay(alignment: .bottom) {
                                 Rectangle().fill(Color.ink).frame(height: 0.5)

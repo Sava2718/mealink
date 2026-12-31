@@ -103,6 +103,7 @@ struct ManualInputView: View {
                             EyebrowText(text: "数量")
                             TextField("10", text: $viewModel.quantity)
                                 .keyboardType(.decimalPad)
+                                .keyboardDoneButton()
                                 .font(.custom("HiraMinProN-W3", size: 22))
                                 .foregroundStyle(Color.ink)
                                 .padding(.bottom, 10)

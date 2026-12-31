@@ -138,6 +138,7 @@ struct LeftoverStockView: View {
                     }
                 TextField("1", text: $quantity)
                     .keyboardType(.decimalPad)
+                    .keyboardDoneButton()
                     .font(Typography.bodySerif)
                     .foregroundStyle(Color.ink)
                     .frame(width: 48)

@@ -1439,6 +1439,7 @@ private struct ShoppingListView: View {
                 }
                 TextField("1", text: $quantity)
                     .keyboardType(.decimalPad)
+                    .keyboardDoneButton()
                     .font(Typography.bodySerif)
                     .foregroundStyle(Color.ink)
                     .frame(width: 48)
@@ -2347,6 +2348,7 @@ private struct ShoppingListEditSheet: View {
                 HStack(spacing: 18) {
                     TextField("1", text: $quantity)
                         .keyboardType(.decimalPad)
+                        .keyboardDoneButton()
                         .font(Typography.bodySerif)
                         .frame(width: 90)
                         .padding(.bottom, 8)

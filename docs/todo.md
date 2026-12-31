@@ -19,5 +19,4 @@
 - [ ] 厳密な量が必要な場面との整合: お菓子作りやレシピ再現では厳密な量が要る（牛乳100g必要で50gしかないと困る）。緩い在庫管理（帯・推定）と、厳密さが必要な場面の整合をどう取るか。定期的な在庫確認（棚卸し）で乖離をリセットする案も含む
 - [ ] 単位変換のユーザー上書き: 標準量と違う場合（500mlパック、豆腐400g等）に、ユーザーごとに換算を上書きできる設定を用意し、認証ユーザーに紐づけて保存する。換算できない組み合わせを一度だけ聞いて覚えるUIも含む
 - [ ] 在庫表示への換算併記（0.7パック（約700ml）等）と Figma 該当画面への反映
-- [ ] 在庫追加で数量を入力するとき数字キーボードが下がらない問題を直す（キーボードを閉じる手段を用意する）
 - [ ] DB棚卸しの要確認分を実データで確認する: 推定テーブルの実カラム（profiles / recipe_steps / favorites / cooking_events / meal_records / meal_record_recipes / leftover_stock / daily_plans / daily_plan_recipes）、`ingredients.merged_into_id` / `icon_emoji`、`recipes.description` / `difficulty` の値の有無。検証クエリは docs/DB.md 末尾
