@@ -147,7 +147,7 @@ struct RecipeDetailView: View, Hashable {
     private func addMissingIngredientsToShoppingList(_ recipe: RecipeDetail) {
         Task {
             guard !isAddingMissingToShoppingList, let shoppingListRepository else { return }
-            let missingIngredients = recipe.ingredients.filter { $0.status == .missing && $0.ingredientId != nil }
+            let missingIngredients = recipe.ingredients.filter { ($0.status == .missing || $0.status == .missingSeasoning) && $0.ingredientId != nil }
             guard !missingIngredients.isEmpty else { return }
 
             isAddingMissingToShoppingList = true
@@ -386,7 +386,7 @@ private struct TitleSection: View {
                     .frame(width: 8, height: 8)
                 EyebrowText(
                     text: recipe.canCook
-                        ? "○ 今すぐ作れる · Ready to cook"
+                        ? recipe.missingSeasoningNote.map { "○ 今すぐ作れる（\($0)）" } ?? "○ 今すぐ作れる · Ready to cook"
                         : "− \(recipe.shortageCount) items missing",
                     color: recipe.canCook ? .sage : .ochre
                 )
@@ -433,7 +433,12 @@ private struct IngredientsSection: View {
     let onAddMissingToShoppingList: () -> Void
 
     private var missingIngredients: [RecipeIngredientDetail] {
-        recipe.ingredients.filter { $0.status == .missing }
+        recipe.ingredients.filter { $0.status == .missing || $0.status == .missingSeasoning }
+    }
+
+    /// 足りないのが「無くても作れる調味料」だけか
+    private var onlyOptionalMissing: Bool {
+        !missingIngredients.contains { $0.status == .missing }
     }
 
     var body: some View {
@@ -516,7 +521,12 @@ private struct IngredientsSection: View {
                             .font(.system(size: 18, weight: .light))
                             .foregroundStyle(Color.ochre)
                         VStack(alignment: .leading, spacing: 3) {
-                            EyebrowText(text: "\(missingIngredients.count) missing item\(missingIngredients.count > 1 ? "s" : "")", color: .ochre)
+                            EyebrowText(
+                                text: onlyOptionalMissing
+                                    ? "無くても作れる調味料"
+                                    : "\(missingIngredients.count) missing item\(missingIngredients.count > 1 ? "s" : "")",
+                                color: .ochre
+                            )
                             Text(missingIngredients.map { $0.name }.joined(separator: "、") + "を買い物リストに追加")
                                 .font(.system(size: 12))
                                 .foregroundStyle(Color.ink)
@@ -546,6 +556,7 @@ private struct IngredientsSection: View {
         case .inStock:   return "○ 在庫あり"
         case .missing:   return "✕ 不足"
         case .seasoning: return "◇ 調味料"
+        case .missingSeasoning: return "△ なし"
         case .unknown:   return "— 不明"
         }
     }
@@ -555,6 +566,7 @@ private struct IngredientsSection: View {
         case .inStock:   return Color.sage
         case .missing:   return Color.clay
         case .seasoning: return Color.muted
+        case .missingSeasoning: return Color.ochre
         case .unknown:   return Color.muted
         }
     }
@@ -693,7 +705,7 @@ private struct EditableIngredientRow: View {
     @Binding var ingredient: EditableRecipeIngredient
     let onDelete: () -> Void
 
-    private let unitOptions = ["個", "本", "袋", "パック", "合", "丁", "切", "枚", "g", "ml", "適量"]
+    private let unitOptions = UnitOptions.inventory + ["適量"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

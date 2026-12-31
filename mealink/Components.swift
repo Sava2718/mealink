@@ -332,6 +332,22 @@ struct MealRow: View {
     }
 }
 
+// MARK: - Missing Seasoning Note
+
+/// 作れるレシピに添える「○○なし」の一言。足りない調味料が無ければ何も出さない
+struct MissingSeasoningNote: View {
+    let recipe: DBRecipeSummaryRow
+
+    var body: some View {
+        if let note = recipe.missingSeasoningNote {
+            Text(note)
+                .font(.system(size: 10))
+                .foregroundStyle(Color.ochre)
+                .lineLimit(1)
+        }
+    }
+}
+
 // MARK: - Recipe Card
 
 struct RecipeCard: View {
@@ -406,6 +422,8 @@ struct RecipeCard: View {
                             .foregroundStyle(Color.sub)
                     }
                     .padding(.top, 6)
+
+                    MissingSeasoningNote(recipe: recipe)
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
@@ -460,7 +478,8 @@ struct SuggestionCard: View {
                         .foregroundStyle(Color.textLight)
 
                     if recipe.can_cook {
-                        Text("✓ 作れる")
+                        Text(recipe.missingSeasoningNote.map { "✓ 作れる（\($0)）" } ?? "✓ 作れる")
+                            .lineLimit(1)
                             .font(Typography.caption)
                             .foregroundStyle(Color.success)
                             .fontWeight(.semibold)

@@ -433,6 +433,7 @@ private struct HomeView: View {
                                                                 .foregroundStyle(Color.ochre)
                                                         }
                                                     }
+                                                    MissingSeasoningNote(recipe: recipe)
                                                 }
                                                 .padding(.horizontal, 22)
                                                 .padding(.top, 14)
@@ -558,7 +559,8 @@ private struct HomeView: View {
                                                         .font(.system(size: 11))
                                                         .foregroundStyle(Color.muted)
                                                     if recipe.can_cook {
-                                                        Text("○ 作れる")
+                                                        Text(recipe.missingSeasoningNote.map { "○ 作れる（\($0)）" } ?? "○ 作れる")
+                                                            .lineLimit(1)
                                                             .font(.system(size: 11, weight: .semibold))
                                                             .foregroundStyle(Color.sage)
                                                     } else {
@@ -782,37 +784,29 @@ private struct HomeView: View {
             let allRecipes = try await allRecipesTask
             let inventory = try await allInventory
 
-            // Score can_cook recipes by how many near-expiry ingredients they use
-            let canCookRecipes = allRecipes.filter { $0.can_cook }
-            let top8 = Array(canCookRecipes.prefix(8))
-            let inventoryById = Dictionary(uniqueKeysWithValues: inventory.map { ($0.id, $0) })
-            var freshnessScores: [UUID: Int] = [:]
-            await withTaskGroup(of: (UUID, Int).self) { group in
-                for recipe in top8 {
-                    group.addTask {
-                        guard let reqs = try? await dataProvider.fetchRecipeRequirements(recipeId: recipe.recipe_id) else {
-                            return (recipe.recipe_id, 0)
-                        }
-                        let score = reqs.compactMap { req -> Int? in
-                            guard let ingId = req.ingredientId,
-                                  let item = inventoryById[ingId] else { return nil }
-                            switch item.freshnessLevel {
-                            case .check:            return 3
-                            case .today:            return 2
-                            case .soon:             return 1
-                            case .ok, .unknown:     return 0
-                            }
-                        }.reduce(0, +)
-                        return (recipe.recipe_id, score)
-                    }
-                }
-                for await (id, score) in group {
-                    freshnessScores[id] = score
+            // 作れるレシピ全体から、期限の近い食材をよく使うものを優先する。
+            // 同点なら足りない調味料が少ないもの、それも同じならRPCの並び順
+            var urgency: [UUID: Int] = [:]
+            for item in inventory {
+                switch item.freshnessLevel {
+                case .check:        urgency[item.id] = 3
+                case .today:        urgency[item.id] = 2
+                case .soon:         urgency[item.id] = 1
+                case .ok, .unknown: break
                 }
             }
-            suggestions = top8.sorted {
-                (freshnessScores[$0.recipe_id] ?? 0) > (freshnessScores[$1.recipe_id] ?? 0)
-            }.prefix(4).map { $0 }
+            let usage = (try? await dataProvider.fetchIngredientUsage(ingredientIds: Array(urgency.keys))) ?? [:]
+            let ranked = allRecipes.filter { $0.can_cook }.enumerated().map { offset, recipe in
+                let score = (usage[recipe.recipe_id] ?? []).reduce(0) { $0 + (urgency[$1] ?? 0) }
+                return (recipe: recipe, score: score, offset: offset)
+            }
+            suggestions = ranked.sorted { lhs, rhs in
+                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                let lhsMissing = lhs.recipe.missing_seasonings.count
+                let rhsMissing = rhs.recipe.missing_seasonings.count
+                if lhsMissing != rhsMissing { return lhsMissing < rhsMissing }
+                return lhs.offset < rhs.offset
+            }.prefix(4).map { $0.recipe }
 
             oneMoreSuggestions = try await buildOneMoreSuggestions(from: allRecipes, inventory: inventory)
             if let shoppingRepo {
@@ -937,10 +931,10 @@ private struct HomeView: View {
         }
     }
 
-    /// 不足判定。調味料は存在判定、それ以外は量比較
+    /// 「作れない」理由になる不足か。調味料は味の決め手だけを存在判定で見る。それ以外は量比較
     private func isMissing(_ requirement: DBRecipeRequirementRow, inventory: [AggregatedInventoryItem]) -> Bool {
         if isSeasoning(requirement, inventory: inventory) {
-            return !existsInStock(requirement, inventory: inventory)
+            return requirement.isKeySeasoning && !existsInStock(requirement, inventory: inventory)
         }
         return (requirement.shortageAmount ?? 0) > 0
     }

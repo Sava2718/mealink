@@ -295,7 +295,8 @@ struct IngredientDetailView: View {
                 if $0.can_cook != $1.can_cook {
                     return $0.can_cook && !$1.can_cook
                 }
-                return ($0.shortage_items_count, $0.recipe_name) < ($1.shortage_items_count, $1.recipe_name)
+                return ($0.shortage_items_count, $0.missing_seasonings.count, $0.recipe_name)
+                    < ($1.shortage_items_count, $1.missing_seasonings.count, $1.recipe_name)
             }
         } catch {
             relatedRecipeError = "レシピを読み込めませんでした"
@@ -413,6 +414,8 @@ private struct RelatedRecipeCard: View {
                         .tracking(0.8)
                         .foregroundStyle(recipe.can_cook ? Color.sage : Color.ochre)
                 }
+
+                MissingSeasoningNote(recipe: recipe)
             }
             .padding(.top, 10)
         }
@@ -542,7 +545,7 @@ struct EditInventoryRecordView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             EyebrowText(text: "単位")
                             Menu {
-                                ForEach(["個", "本", "袋", "パック", "合", "丁", "切", "枚", "g", "ml"], id: \.self) { option in
+                                ForEach(UnitOptions.inventory, id: \.self) { option in
                                     Button(option) { unit = option }
                                 }
                             } label: {
@@ -749,7 +752,7 @@ struct AddInventoryRecordView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             EyebrowText(text: "単位")
                             Menu {
-                                ForEach(["個", "本", "袋", "パック", "合", "丁", "切", "枚", "g", "ml"], id: \.self) { option in
+                                ForEach(UnitOptions.inventory, id: \.self) { option in
                                     Button(option) { unit = option }
                                 }
                             } label: {

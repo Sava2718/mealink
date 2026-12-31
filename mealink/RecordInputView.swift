@@ -54,6 +54,8 @@ struct RecordInputView: View {
                                         VStack(spacing: 4) {
                                             Text(item.name)
                                                 .font(.custom("HiraMinProN-W3", size: 15))
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.7)
                                                 .foregroundStyle(Color.ink)
                                             Text(item.englishName.uppercased())
                                                 .font(.system(size: 9))
@@ -212,16 +214,17 @@ struct RecordInputView: View {
         }
     }
 
+    /// 名前と単位は食材マスタに合わせる。総称（鶏肉・豚肉等）はどのレシピとも結びつかないので使わない
     private var quickIngredients: [QuickIngredient] {
         [
             QuickIngredient(id: "1", name: "卵",       englishName: "Eggs",    emoji: "🥚", unit: "個"),
             QuickIngredient(id: "2", name: "牛乳",     englishName: "Milk",    emoji: "🥛", unit: "本"),
             QuickIngredient(id: "3", name: "米",       englishName: "Rice",    emoji: "🍚", unit: "合"),
-            QuickIngredient(id: "4", name: "鶏肉",     englishName: "Chicken", emoji: "🍗", unit: "パック"),
-            QuickIngredient(id: "5", name: "豚肉",     englishName: "Pork",    emoji: "🥩", unit: "パック"),
+            QuickIngredient(id: "4", name: "鶏もも肉",  englishName: "Chicken", emoji: "🍗", unit: "g", defaultQuantity: "200"),
+            QuickIngredient(id: "5", name: "豚こま切れ肉", englishName: "Pork",  emoji: "🥩", unit: "g", defaultQuantity: "200"),
             QuickIngredient(id: "6", name: "玉ねぎ",   englishName: "Onion",   emoji: "🧅", unit: "個"),
             QuickIngredient(id: "7", name: "にんじん",  englishName: "Carrot",  emoji: "🥕", unit: "本"),
-            QuickIngredient(id: "8", name: "キャベツ",  englishName: "Cabbage", emoji: "🥬", unit: "個"),
+            QuickIngredient(id: "8", name: "キャベツ",  englishName: "Cabbage", emoji: "🥬", unit: "玉"),
         ]
     }
 
@@ -374,6 +377,8 @@ struct QuickIngredient: Identifiable, Equatable {
     let englishName: String
     let emoji: String
     let unit: String
+    /// 選んだ時に数量欄へ入れておく値（肉1パック=200g など）。無ければ空欄
+    var defaultQuantity: String? = nil
 }
 
 // MARK: - Expiry Date Selection Field
@@ -529,7 +534,7 @@ struct ManualInputFormCard: View {
                     VStack(alignment: .leading, spacing: 6) {
                         EyebrowText(text: "単位")
                         Menu {
-                            ForEach(["個", "本", "袋", "パック", "合", "丁", "切", "枚", "g", "ml"], id: \.self) { u in
+                            ForEach(UnitOptions.inventory, id: \.self) { u in
                                 Button(u) { unit = u }
                             }
                         } label: {
@@ -622,6 +627,7 @@ struct ManualInputFormCard: View {
         guard let item else { return }
         ingredientName = item.name
         unit = item.unit
+        quantity = item.defaultQuantity ?? ""
     }
 
     private func submitIngredient() {

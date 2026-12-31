@@ -155,6 +155,11 @@ struct RecipeDetail {
     let canCook: Bool
     let shortageCount: Int
     let ingredients: [RecipeIngredientDetail]
+
+    /// 無くても作れるが在庫に無い調味料の表示文言。無ければ nil
+    var missingSeasoningNote: String? {
+        SeasoningPolicy.missingNote(ingredients.filter { $0.status == .missingSeasoning }.map(\.name))
+    }
 }
 
 /// Ingredient detail with stock status
@@ -170,6 +175,8 @@ struct RecipeIngredientDetail: Identifiable {
     var category: String? = nil
     /// 在庫に1行でもあるか（調味料の存在判定用。量は見ない）
     var existsInStock: Bool = false
+    /// 無いと別の料理になる味の決め手（カレールー等）か
+    var isKeySeasoning: Bool = false
 
     /// 調味料かどうか。カテゴリが分かればそれが正で、無い場合だけ名前で推定する
     var isSeasoning: Bool {
@@ -177,9 +184,11 @@ struct RecipeIngredientDetail: Identifiable {
     }
 
     var status: IngredientStatus {
-        // 調味料は残量管理しない: 在庫にあれば量によらず充足、無ければ不足
+        // 調味料は残量管理しない: 在庫にあれば量によらず充足。
+        // 無い場合、味の決め手だけ不足扱いにし、それ以外は「無くても作れる」とする
         if isSeasoning {
-            return existsInStock ? .seasoning : .missing
+            if existsInStock { return .seasoning }
+            return isKeySeasoning ? .missing : .missingSeasoning
         }
         // Missing ingredients
         if let shortage = shortageAmount, shortage > 0 {
@@ -198,9 +207,17 @@ struct RecipeIngredientDetail: Identifiable {
 }
 
 /// 調味料の判定方針（2026-12-31決定）:
-/// 調味料は残量管理せず、在庫に存在すれば量の比較なしで充足、無ければ不足。
+/// 調味料は残量管理せず、在庫に存在すれば量の比較なしで充足。
+/// 無い場合、味の決め手（`ingredients.seasoning_role = 'key'`）だけが「作れない」理由になり、
+/// それ以外は「作れる（○○なし）」と名前を添えて見せる。
 /// レシピ側の必要量表示はそのまま残す。
 enum SeasoningPolicy {
+    /// 足りない調味料の表示文言。1つなら「○○なし」、複数なら「○○ほかNつなし」
+    static func missingNote(_ names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        return names.count == 1 ? "\(first)なし" : "\(first)ほか\(names.count - 1)つなし"
+    }
+
     static func isSeasoning(category: String?, name: String) -> Bool {
         if let category {
             return category == "調味料"
@@ -218,6 +235,7 @@ enum IngredientStatus {
     case inStock    // ✓ green - have enough
     case missing    // ✗ red - need to buy
     case seasoning  // 調 gray - seasoning/condiment
+    case missingSeasoning // △ - 在庫に無いが、無くても作れる調味料
     case unknown    // default state
 }
 

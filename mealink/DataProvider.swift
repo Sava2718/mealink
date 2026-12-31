@@ -4,6 +4,8 @@ protocol DataProvider {
     func fetchRecipeSummary() async throws -> [DBRecipeSummaryRow]
     func fetchRecipeRequirements(recipeId: UUID) async throws -> [DBRecipeRequirementRow]
     func fetchRecipesByIngredientId(ingredientId: UUID) async throws -> [DBRecipeSummaryRow]
+    /// 指定した食材を使うレシピを、レシピID → 使う食材ID で返す（使い切り提案の並べ替え用）
+    func fetchIngredientUsage(ingredientIds: [UUID]) async throws -> [UUID: Set<UUID>]
     func fetchInventory() async throws -> [InventoryItem]
     func fetchAggregatedInventory() async throws -> [AggregatedInventoryItem]
     func fetchTodayDinnerRecipes() async throws -> [DBRecipeSummaryRow]
@@ -22,6 +24,8 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
     let shortage_items_count: Int
     let can_cook: Bool
     let sort_order: Int?
+    /// 在庫に無いが、無くても作れる調味料の名前（味の決め手になる調味料は shortage_items_count 側に入る）
+    let missing_seasonings: [String]
 
     var id: UUID { recipe_id }
 
@@ -38,6 +42,7 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
         case shortage_items_count
         case can_cook
         case sort_order
+        case missing_seasonings
     }
 
     init(from decoder: Decoder) throws {
@@ -55,9 +60,10 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
         // RPCがnullを返すレシピがあるため、nullはfalseに寄せる
         can_cook = try container.decodeIfPresent(Bool.self, forKey: .can_cook) ?? false
         sort_order = try container.decodeIfPresent(Int.self, forKey: .sort_order)
+        missing_seasonings = try container.decodeIfPresent([String].self, forKey: .missing_seasonings) ?? []
     }
 
-    init(recipe_id: UUID, recipe_name: String, name_kana: String?, cuisine: String?, category: String?, cook_time: Int?, servings: Int?, photo_url: String?, thumb_url: String?, shortage_items_count: Int, can_cook: Bool, sort_order: Int?) {
+    init(recipe_id: UUID, recipe_name: String, name_kana: String?, cuisine: String?, category: String?, cook_time: Int?, servings: Int?, photo_url: String?, thumb_url: String?, shortage_items_count: Int, can_cook: Bool, sort_order: Int?, missing_seasonings: [String] = []) {
         self.recipe_id = recipe_id
         self.recipe_name = recipe_name
         self.name_kana = name_kana
@@ -70,6 +76,13 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
         self.shortage_items_count = shortage_items_count
         self.can_cook = can_cook
         self.sort_order = sort_order
+        self.missing_seasonings = missing_seasonings
+    }
+
+    /// 作れるレシピで足りない調味料の表示文言（例:「オイスターソースなし」「すりごまほか1つなし」）。無ければ nil
+    var missingSeasoningNote: String? {
+        guard can_cook else { return nil }
+        return SeasoningPolicy.missingNote(missing_seasonings)
     }
 }
 
@@ -84,6 +97,8 @@ struct DBRecipeRequirementRow: Identifiable, Decodable, Hashable {
     let recipeName: String?
     /// 食材カテゴリ。現行RPCは返さないため任意（SQL適用後は ingredient_category で返る想定）
     var ingredientCategory: String? = nil
+    /// 無いと別の料理になる味の決め手（カレールー等）か。無ければ「作れない」扱いにする
+    var isKeySeasoning: Bool = false
 
     var id: String { "\(ingredientName)|\(requiredUnit)" }
 
@@ -97,6 +112,7 @@ struct DBRecipeRequirementRow: Identifiable, Decodable, Hashable {
         case recipeId = "recipe_id"
         case recipeName = "recipe_name"
         case ingredientCategory = "ingredient_category"
+        case isKeySeasoning = "is_key_seasoning"
         case category
     }
 }
@@ -115,6 +131,7 @@ extension DBRecipeRequirementRow {
         recipeName = try container.decodeIfPresent(String.self, forKey: .recipeName)
         ingredientCategory = try container.decodeIfPresent(String.self, forKey: .ingredientCategory)
             ?? container.decodeIfPresent(String.self, forKey: .category)
+        isKeySeasoning = try container.decodeIfPresent(Bool.self, forKey: .isKeySeasoning) ?? false
     }
 }
 
@@ -156,6 +173,10 @@ final class MockDataProvider: DataProvider {
 
     func fetchRecipesByIngredientId(ingredientId: UUID) async throws -> [DBRecipeSummaryRow] {
         try await fetchRecipeSummary()
+    }
+
+    func fetchIngredientUsage(ingredientIds: [UUID]) async throws -> [UUID: Set<UUID>] {
+        [:]
     }
 
     func fetchInventory() async throws -> [InventoryItem] {
@@ -328,6 +349,23 @@ final class SupabaseDataProvider: DataProvider {
         let matchingIds = Set(idRows.map { $0.recipe_id })
 
         return summaries.filter { matchingIds.contains($0.recipe_id) }
+    }
+
+    func fetchIngredientUsage(ingredientIds: [UUID]) async throws -> [UUID: Set<UUID>] {
+        guard !ingredientIds.isEmpty else { return [:] }
+        let response = try await client
+            .from("recipe_ingredients")
+            .select("recipe_id,ingredient_id")
+            .in("ingredient_id", values: ingredientIds.map(\.uuidString))
+            .execute()
+
+        struct UsageRow: Decodable {
+            let recipe_id: UUID
+            let ingredient_id: UUID
+        }
+        let rows: [UsageRow] = try decodeResponse(data: response.data)
+        return Dictionary(grouping: rows, by: \.recipe_id)
+            .mapValues { Set($0.map(\.ingredient_id)) }
     }
 
     func fetchInventory() async throws -> [InventoryItem] {

@@ -269,6 +269,8 @@ private struct FavoriteRecipeCard: View {
                     }
                 }
                 .padding(.top, 6)
+
+                MissingSeasoningNote(recipe: recipe)
             }
         }
     }

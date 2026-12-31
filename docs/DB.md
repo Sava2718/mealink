@@ -32,7 +32,7 @@
 | `daily_plans` | 日次献立計画 | コードから推定 |
 | `daily_plan_recipes` | 日次献立計画とレシピの中間テーブル | RPC 経由のみ。カラム未確認 |
 
-ビュー: `v_recipe_summary`、`v_recipe_requirements_with_stock`（レシピ提案・不足食材計算用。定義は `20261231_unspecified_seasoning_shortage.sql` と `20261231_seasoning_existence_check.sql`。換算は関数 `ingredient_base_per_unit` で、`UnitConverter` と規則を揃える。片方を変えたらもう片方も直す）
+ビュー: `v_recipe_summary`、`v_recipe_requirements_with_stock`（レシピ提案・不足食材計算用。定義は `20261231_seasoning_tiers_and_basic_set.sql`。換算は関数 `ingredient_base_per_unit` で、`UnitConverter` と規則を揃える。片方を変えたらもう片方も直す）
 RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipes`、
 `rpc_add_recipe_to_today_dinner`、`rpc_remove_recipe_from_today_dinner`、
 `rpc_replace_recipe_in_today_dinner`、`rpc_record_meal`、`rpc_get_meal_calendar`、
@@ -63,6 +63,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `standard_amount` | `unit` 1つあたりの `base_unit` 量（牛乳1パック=1000ml、卵1個=約80g）。消費換算 | 必須 |
 | `sub_unit` | 買い物単位（卵=パック、牛乳=本）。消費換算 | 必須 |
 | `sub_unit_amount` | `sub_unit` 1つあたりの `unit` 量（卵1パック=10個、牛乳1本=1パック、鶏手羽元1本=0.125パック。「1パック=8本」の8を入れない）。消費換算 | 必須 |
+| `seasoning_role` | 調味料の役割。`basic`=全ユーザーの在庫に最初から入れる / `key`=無いと「作れない」扱いにする味の決め手 / null=その他。調味料を追加する時に判断して入れる | 必須 |
 
 2026-12-30 時点で `unit` / `base_unit` / `standard_amount` / `storage_type` の NULL は 0 件。
 
@@ -78,7 +79,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `expires_at` | 期限（手入力）。鮮度判定で最優先、消費は古い順 | 必須 |
 | `updated_at` | 最近使った食材の並び順（`fetchRecentIngredients`）、編集時に更新 | 必須 |
 | `location` | 保存場所の表示値（例: `冷蔵`）。`ingredients.storage_type`（英語）とは別管理。表示・絞り込み・編集 | 必須 |
-| `purchased_at` | 購入日。鮮度推定の起点。追加時に当日を入れる | 必須 |
+| `purchased_at` | 購入日。鮮度推定の起点。追加時に当日を入れる。基本調味料の自動投入分は null（期限判定の対象外） | 必須 |
 
 ### recipes（14列）
 
@@ -168,6 +169,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `created_at` / `updated_at` | 監査。`updated_at` はオンボーディング完了時に更新 | 必須 |
 | `onboarded_at` | オンボーディング完了判定（`SessionGateView`）。null なら未完了 | 必須 |
 | `onboarding_version` | 完了時のガイド版数（現行 `v0.4`） | 必須 |
+| `basic_seasonings_seeded_at` | 基本調味料を投入した日時。DBトリガー `trg_seed_basic_seasonings` が書く。値があれば再投入しない | 必須 |
 
 ### recipe_steps（推定7列）
 
@@ -307,7 +309,8 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `20261231_fix_units_and_main_ingredients.sql` | 実行済み（2026-12-31。換算できない単位の材料0件、12レシピに主材料13行補完、マスタ7件の基準修正、明太子追加でmaster食材343→344、不足判定ビューに単位換算を追加） |
 | `20261231_scope_stock_to_current_user.sql` | 実行済み（2026-12-31。不足判定ビューの在庫集計を `auth.uid()` の本人分に限定） |
 | `20261231_unify_today_dinner_shortage.sql` | 実行済み（2026-12-31。`rpc_today_dinner_recipes` の不足数を不足判定ビューから数えるよう変更） |
-| `20261231_unspecified_seasoning_shortage.sql` | 実行済み（2026-12-31。「適量」の調味料も在庫に無ければ不足に数える。不足判定ビューの最新定義） |
+| `20261231_unspecified_seasoning_shortage.sql` | 実行済み（2026-12-31。「適量」の調味料も在庫に無ければ不足に数える） |
+| `20261231_seasoning_tiers_and_basic_set.sql` | 実行済み（2026-12-31。`seasoning_role` 追加、食材がそろえば作れる判定に変更、基本調味料22件を全ユーザーに投入。不足判定ビュー・RPC 3本の最新定義） |
 
 ## 検証クエリ
 
@@ -349,7 +352,7 @@ from public.recipes;
 
 - 既存taxonomy（野菜/肉類/調味料/魚介類/卵・乳製品/主食・粉類/加工食品/その他/果物/飲み物 等）から選ぶ。新カテゴリは作らない（作る場合はユーザー判断）
 - **調味料は category='調味料' で判定する。名前判定はしない**（2026-12-31決定。酒・油等もカテゴリを調味料にして対応する）
-- 調味料の方針: 残量管理しない。レシピには必要量とともに入れるが、作れる判定では在庫に存在すれば量の比較なしで充足、無ければ不足。調理時の在庫消費でも引かない。「まだある？」と聞く仕組みは作らない
+- 調味料の方針: 残量管理せず、在庫にあるかだけを見る。無くても「作れる（○○なし）」とし、`seasoning_role='key'` の味の決め手だけ不足扱いにする。詳細は requirements.md 4.2
 
 ### SQLの書き方
 

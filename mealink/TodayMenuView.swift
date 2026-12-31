@@ -389,6 +389,8 @@ private struct SearchRecipeCard: View {
                     }
                 }
                 .padding(.top, 6)
+
+                MissingSeasoningNote(recipe: recipe)
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: onOpen)

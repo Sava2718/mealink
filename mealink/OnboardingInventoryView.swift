@@ -50,6 +50,10 @@ struct OnboardingInventoryView: View {
                             .font(Typography.body)
                             .foregroundStyle(Color.sub)
                             .lineSpacing(3)
+                        Text("しょうゆ・塩・砂糖などの基本の調味料は、はじめから入れてあります。家にないものは、あとで在庫から消してください。")
+                            .font(Typography.caption)
+                            .foregroundStyle(Color.muted)
+                            .lineSpacing(3)
                     }
                     .padding(.horizontal, 22)
                     .padding(.top, 30)
@@ -57,19 +61,26 @@ struct OnboardingInventoryView: View {
 
                     HairlineView()
 
-                    LazyVGrid(columns: columns, spacing: 10) {
-                        ForEach(viewModel.ingredients) { ingredient in
-                            OnboardingIngredientCard(
-                                ingredient: ingredient,
-                                count: viewModel.count(for: ingredient),
-                                onIncrement: { viewModel.increment(ingredient) },
-                                onDecrement: { viewModel.decrement(ingredient) }
-                            )
+                    ForEach(viewModel.sections) { section in
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(section.title)
+                                .font(Typography.smallMedium)
+                                .foregroundStyle(Color.sub)
+                            LazyVGrid(columns: columns, spacing: 10) {
+                                ForEach(section.ingredients) { ingredient in
+                                    OnboardingIngredientCard(
+                                        ingredient: ingredient,
+                                        count: viewModel.count(for: ingredient),
+                                        onIncrement: { viewModel.increment(ingredient) },
+                                        onDecrement: { viewModel.decrement(ingredient) }
+                                    )
+                                }
+                            }
                         }
+                        .padding(.horizontal, 22)
+                        .padding(.top, 22)
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.top, 22)
-                    .padding(.bottom, 16)
+                    Spacer().frame(height: 16)
 
                     if let errorMessage = viewModel.errorMessage {
                         Text(errorMessage)
@@ -137,7 +148,7 @@ private struct OnboardingIngredientCard: View {
                     Text(ingredient.name)
                         .font(Typography.bodySerif)
                         .foregroundStyle(Color.ink)
-                    Text(ingredient.unit)
+                    Text(ingredient.tapLabel)
                         .font(Typography.caption)
                         .foregroundStyle(Color.muted)
                 }
@@ -201,18 +212,33 @@ private struct OnboardingIngredientCard: View {
     }
 }
 
+/// 名前は食材マスタと完全に一致させること。一致しないとユーザー固有食材になり、どのレシピとも結びつかない
 struct OnboardingIngredient: Identifiable, Hashable {
     let id: String
     let name: String
+    /// 在庫に登録する単位。レシピ分量と換算できるもの（マスタの unit / base_unit / sub_unit）を使う
     let unit: String
+    /// 1タップで増える量（unit 換算）。肉1パック=200g など
+    let amountPerTap: Double
+    /// カードに出す1タップ分の説明（例:「1パック 約200g」）
+    let tapLabel: String
     let location: String
 
-    init(name: String, unit: String, location: String = "冷蔵") {
+    init(name: String, unit: String, amountPerTap: Double = 1, tapLabel: String? = nil, location: String = "冷蔵") {
         self.id = name
         self.name = name
         self.unit = unit
+        self.amountPerTap = amountPerTap
+        self.tapLabel = tapLabel ?? unit
         self.location = location
     }
+}
+
+struct OnboardingSection: Identifiable {
+    let title: String
+    let ingredients: [OnboardingIngredient]
+
+    var id: String { title }
 }
 
 @MainActor
@@ -221,24 +247,45 @@ final class OnboardingInventoryViewModel: ObservableObject {
     @Published var isSubmitting = false
     @Published var errorMessage: String?
 
-    let ingredients: [OnboardingIngredient] = [
-        OnboardingIngredient(name: "卵", unit: "個"),
-        OnboardingIngredient(name: "牛乳", unit: "本"),
-        OnboardingIngredient(name: "米", unit: "合", location: "常温"),
-        OnboardingIngredient(name: "玉ねぎ", unit: "個"),
-        OnboardingIngredient(name: "にんじん", unit: "本"),
-        OnboardingIngredient(name: "じゃがいも", unit: "個", location: "常温"),
-        OnboardingIngredient(name: "キャベツ", unit: "個"),
-        OnboardingIngredient(name: "白菜", unit: "個"),
-        OnboardingIngredient(name: "もやし", unit: "袋"),
-        OnboardingIngredient(name: "豆腐", unit: "丁"),
-        OnboardingIngredient(name: "豚肉", unit: "パック"),
-        OnboardingIngredient(name: "鶏肉", unit: "パック"),
-        OnboardingIngredient(name: "ひき肉", unit: "パック"),
-        OnboardingIngredient(name: "鮭", unit: "切"),
-        OnboardingIngredient(name: "きのこ", unit: "パック"),
-        OnboardingIngredient(name: "トマト", unit: "個")
+    // レシピでよく使う順を基準に選んだ26種（2026-12-31、349レシピの使用回数から）
+    let sections: [OnboardingSection] = [
+        OnboardingSection(title: "肉・魚", ingredients: [
+            OnboardingIngredient(name: "鶏もも肉", unit: "g", amountPerTap: 200, tapLabel: "1パック 約200g"),
+            OnboardingIngredient(name: "鶏むね肉", unit: "g", amountPerTap: 200, tapLabel: "1パック 約200g"),
+            OnboardingIngredient(name: "豚こま切れ肉", unit: "g", amountPerTap: 200, tapLabel: "1パック 約200g"),
+            OnboardingIngredient(name: "豚バラ肉", unit: "g", amountPerTap: 200, tapLabel: "1パック 約200g"),
+            OnboardingIngredient(name: "合いびき肉", unit: "g", amountPerTap: 200, tapLabel: "1パック 約200g"),
+            OnboardingIngredient(name: "ベーコン", unit: "枚", amountPerTap: 4, tapLabel: "1パック 約4枚"),
+            OnboardingIngredient(name: "鮭", unit: "切れ")
+        ]),
+        OnboardingSection(title: "卵・乳製品・豆腐", ingredients: [
+            OnboardingIngredient(name: "卵", unit: "個"),
+            OnboardingIngredient(name: "牛乳", unit: "本"),
+            OnboardingIngredient(name: "絹豆腐", unit: "丁")
+        ]),
+        OnboardingSection(title: "野菜・きのこ", ingredients: [
+            OnboardingIngredient(name: "玉ねぎ", unit: "個"),
+            OnboardingIngredient(name: "にんじん", unit: "本"),
+            OnboardingIngredient(name: "じゃがいも", unit: "個", location: "常温"),
+            OnboardingIngredient(name: "長ねぎ", unit: "本"),
+            OnboardingIngredient(name: "キャベツ", unit: "玉"),
+            OnboardingIngredient(name: "白菜", unit: "玉"),
+            OnboardingIngredient(name: "もやし", unit: "袋"),
+            OnboardingIngredient(name: "きゅうり", unit: "本"),
+            OnboardingIngredient(name: "ピーマン", unit: "個"),
+            OnboardingIngredient(name: "トマト", unit: "個"),
+            OnboardingIngredient(name: "大根", unit: "本"),
+            OnboardingIngredient(name: "しめじ", unit: "パック"),
+            OnboardingIngredient(name: "にんにく", unit: "かけ", amountPerTap: 6, tapLabel: "1玉 約6かけ", location: "常温"),
+            OnboardingIngredient(name: "しょうが", unit: "かけ", amountPerTap: 4, tapLabel: "1個 約4かけ")
+        ]),
+        OnboardingSection(title: "米・麺", ingredients: [
+            OnboardingIngredient(name: "米", unit: "kg", tapLabel: "1kg", location: "常温"),
+            OnboardingIngredient(name: "パスタ", unit: "g", amountPerTap: 500, tapLabel: "1袋 約500g", location: "常温")
+        ])
     ]
+
+    var ingredients: [OnboardingIngredient] { sections.flatMap(\.ingredients) }
 
     private let userId: UUID
     private let profileRepository: ProfileRepositoryProtocol?
@@ -308,7 +355,7 @@ final class OnboardingInventoryViewModel: ObservableObject {
                 requests.append(
                     InventoryInsertRequest(
                         ingredientId: suggestion.id,
-                        quantity: Double(count),
+                        quantity: Double(count) * ingredient.amountPerTap,
                         unit: ingredient.unit,
                         location: ingredient.location,
                         expiresAt: nil

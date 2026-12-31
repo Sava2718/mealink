@@ -163,7 +163,11 @@ final class RecipeDetailViewModel: ObservableObject {
                         inStockAmount: inStock,
                         shortageAmount: shortage,
                         category: stockRow?.ingredientCategory ?? stock?.category,
-                        existsInStock: stock != nil
+                        existsInStock: stock != nil,
+                        // 単位を編集していても決め手かどうかは変わらないので、食材だけで突き合わせる
+                        isKeySeasoning: requirementsRows.contains {
+                            $0.isKeySeasoning && $0.ingredientName.ingredientMatchKey() == ingredient.name.ingredientMatchKey()
+                        }
                     )
                 }
             } else {
@@ -177,7 +181,8 @@ final class RecipeDetailViewModel: ObservableObject {
                         inStockAmount: row.inStockAmount,
                         shortageAmount: row.shortageAmount,
                         category: row.ingredientCategory ?? stock?.category,
-                        existsInStock: stock != nil
+                        existsInStock: stock != nil,
+                        isKeySeasoning: row.isKeySeasoning
                     )
                 }
             }

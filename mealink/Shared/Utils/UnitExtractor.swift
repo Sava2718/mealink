@@ -31,6 +31,7 @@ struct UnitExtractor {
         if label.contains("斤") { return "斤" }
         if label.contains("節") { return "節" }
         if label.contains("房") { return "房" }
+        if label.contains("腹") { return "腹" }
         if label.contains("L") { return "L" }
         return ""
     }
@@ -38,7 +39,16 @@ struct UnitExtractor {
     /// サポートされているすべての単位
     static let supportedUnits = [
         "パック", "kg", "ml", "本", "個", "玉", "枚", "g", "L",
-        "丁", "束", "缶", "かけ", "切れ", "尾", "株", "袋", "合", "斤", "節", "房",
+        "丁", "束", "缶", "かけ", "切れ", "尾", "株", "袋", "合", "斤", "節", "房", "腹",
         "大さじ", "小さじ"
+    ]
+}
+
+/// 単位の選択肢。画面ごとに書かず、ここを使う。
+/// 食材マスタの単位と同じ表記にすること（「切れ」を「切」と書くと換算できず、調理しても在庫から引かれない）
+enum UnitOptions {
+    static let inventory = [
+        "個", "本", "袋", "パック", "束", "玉", "枚", "切れ", "丁", "缶",
+        "g", "kg", "ml", "合", "株", "かけ", "尾", "腹", "節"
     ]
 }
