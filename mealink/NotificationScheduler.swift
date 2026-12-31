@@ -3,7 +3,7 @@ import UserNotifications
 
 struct MealinkNotificationScheduler {
     func scheduleIfAuthorized(
-        expiringInventory: [AggregatedInventoryItem],
+        expiringInventory: [InventoryItem],  // アラート対象の在庫行
         expiringLeftovers: [LeftoverStockItem],
         notificationsEnabled: Bool,
         expiryEnabled: Bool,
@@ -24,9 +24,13 @@ struct MealinkNotificationScheduler {
 
         if expiryEnabled {
             for item in expiringInventory.prefix(3) {
+                // 通知は在庫行単位。追加で買った新しい行には来ない
+                let purchased = DateFormatterUtil.purchasedLabel(item.purchasedAt).map { "（\($0)）" } ?? ""
                 await schedule(
                     id: "mealink_inventory_\(item.id.uuidString)",
-                    title: "\(item.name)、そろそろ使い切りどきです",
+                    title: item.freshnessLevel == .check
+                        ? "\(item.name)\(purchased)、期限の目安を過ぎています"
+                        : "\(item.name)\(purchased)、そろそろ使い切りどきです",
                     body: "これで作れる料理を見てみましょう。",
                     hour: expiryHour,
                     repeats: false

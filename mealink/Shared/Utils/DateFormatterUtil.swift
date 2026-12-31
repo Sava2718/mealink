@@ -54,6 +54,15 @@ struct DateFormatterUtil {
 
     /// yyyy-MM-dd 形式の文字列を Date に変換
     static func toDate(_ string: String) -> Date? {
-        return yyyyMMdd.date(from: string)
+        // timestamptz 文字列（"2026-12-31T..."）でも日付部分だけ読む
+        return yyyyMMdd.date(from: String(string.prefix(10)))
+    }
+
+    /// 購入日の表示ラベル（例: "12/31購入"）。読めなければ nil
+    static func purchasedLabel(_ string: String?) -> String? {
+        guard let string, let date = toDate(string) else { return nil }
+        let components = japanCalendar.dateComponents([.month, .day], from: date)
+        guard let month = components.month, let day = components.day else { return nil }
+        return "\(month)/\(day)購入"
     }
 }

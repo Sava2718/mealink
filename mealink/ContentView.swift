@@ -224,7 +224,7 @@ private struct HomeView: View {
     @State private var plannedRecipes: [DBRecipeSummaryRow] = []
     @State private var suggestions: [DBRecipeSummaryRow] = []
     @State private var oneMoreSuggestions: [OneMoreRecipeSuggestion] = []
-    @State private var expiringItems: [AggregatedInventoryItem] = []
+    @State private var expiringItems: [InventoryItem] = []  // アラート対象の在庫行
     @State private var leftoverItems: [LeftoverStockItem] = []
     @State private var expiringLeftoverIds: Set<UUID> = []
     @State private var shoppingItems: [ShoppingListItem] = []
@@ -820,17 +820,14 @@ private struct HomeView: View {
             } else {
                 shoppingItems = try await buildShoppingItems(from: plannedRecipes)
             }
-            let freshnessOrder: [FreshnessLevel] = [.check, .today, .soon]
+            // 期限アラートは在庫行単位。追加で買った新しい行は対象にならない
             expiringItems = inventory
-                .filter { item in
-                    let f = item.freshnessLevel
-                    return f == .soon || f == .today || f == .check
-                }
+                .flatMap(\.alertRecords)
                 .sorted { lhs, rhs in
-                    let li = freshnessOrder.firstIndex(of: lhs.freshnessLevel) ?? 99
-                    let ri = freshnessOrder.firstIndex(of: rhs.freshnessLevel) ?? 99
-                    if li != ri { return li < ri }
-                    return (lhs.earliestExpiry ?? "9999-12-31") < (rhs.earliestExpiry ?? "9999-12-31")
+                    if lhs.freshnessLevel.severityRank != rhs.freshnessLevel.severityRank {
+                        return lhs.freshnessLevel.severityRank < rhs.freshnessLevel.severityRank
+                    }
+                    return (lhs.useByDate ?? .distantFuture) < (rhs.useByDate ?? .distantFuture)
                 }
 
             if let leftoverRepo {
@@ -934,9 +931,9 @@ private struct HomeView: View {
             || name.contains("油")
     }
 
-    private func expiryDaysLabel(for item: AggregatedInventoryItem) -> String {
-        guard let expiry = item.earliestExpiry else { return "Alert" }
-        let label = ExpiryDateFormatter.formatExpiry(expiry)
+    private func expiryDaysLabel(for item: InventoryItem) -> String {
+        guard let useBy = item.useByDate else { return "Alert" }
+        let label = ExpiryDateFormatter.formatExpiry(DateFormatterUtil.toString(useBy))
         switch label {
         case "期限切れ": return "Expired"
         case "今日":    return "Today"
@@ -945,14 +942,17 @@ private struct HomeView: View {
         }
     }
 
-    private func expiryAlertMessage(for item: AggregatedInventoryItem) -> String {
-        guard let expiry = item.earliestExpiry else { return "\(item.name)の賞味期限が近いです" }
-        let label = ExpiryDateFormatter.formatExpiry(expiry)
-        switch label {
-        case "期限切れ": return "\(item.name)がすでに期限切れです"
-        case "今日":    return "\(item.name)が今日で期限切れになります"
-        case "明日":    return "\(item.name)が明日で期限切れになります"
-        default:        return "\(item.name)が\(label)で期限切れです"
+    private func expiryAlertMessage(for item: InventoryItem) -> String {
+        // どの行か分かるよう量・購入日を添える
+        var subject = "\(item.name)（\(item.quantityLabel)"
+        if let purchased = DateFormatterUtil.purchasedLabel(item.purchasedAt) {
+            subject += "・\(purchased)"
+        }
+        subject += "）"
+        switch item.freshnessLevel {
+        case .check: return "\(subject)は期限の目安を過ぎています。要確認です"
+        case .today: return "\(subject)は今日が期限の目安です"
+        default:     return "\(subject)はそろそろ期限です"
         }
     }
 

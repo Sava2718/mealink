@@ -47,14 +47,11 @@ struct IngredientDetailView: View {
                             .font(.system(size: 13))
                             .foregroundStyle(Color.sub)
 
-                        let freshness = ingredient.freshnessLevel
-                        if freshness != .unknown {
-                            FreshnessChipView(level: freshness)
-                        }
-                        if let expiry = ingredient.earliestExpiry {
-                            Text(ExpiryDateFormatter.formatExpiry(expiry))
+                        // 期限アラートは在庫行ごとに下のRecordへ付ける（食材単位では付けない）
+                        if !ingredient.alertRecords.isEmpty {
+                            Text("期限アラート \(ingredient.alertRecords.count)件")
                                 .font(.system(size: 11))
-                                .foregroundStyle(Color.sub)
+                                .foregroundStyle(Color.ochre)
                         }
                     }
                     .padding(.top, 12)
@@ -204,11 +201,8 @@ struct IngredientDetailView: View {
     // MARK: - Helpers
 
     private var sortedRecords: [InventoryItem] {
-        records.sorted { r1, r2 in
-            guard let e1 = r1.expiresAt, let e2 = r2.expiresAt else {
-                return r1.expiresAt != nil
-            }
-            return e1 < e2
+        records.sorted {
+            ($0.useByDate ?? .distantFuture) < ($1.useByDate ?? .distantFuture)
         }
     }
 
@@ -229,7 +223,9 @@ struct IngredientDetailView: View {
                         category: record.category,
                         alert: false,
                         expiresAt: expiresAt,
-                        location: location
+                        location: location,
+                        purchasedAt: record.purchasedAt,
+                        defaultShelfDays: record.defaultShelfDays
                     )
                 }
                 editingRecord = nil
@@ -278,7 +274,9 @@ struct IngredientDetailView: View {
                         category: ingredient.category,
                         alert: false,
                         expiresAt: expiresAt,
-                        location: location
+                        location: location,
+                        purchasedAt: record.purchasedAt,
+                        defaultShelfDays: record.defaultShelfDays
                     )
                 )
             }
@@ -320,9 +318,15 @@ private struct DetailRecordRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(rowTitle)
-                    .font(.custom("HiraMinProN-W3", size: 15))
-                    .foregroundStyle(Color.ink)
+                HStack(spacing: 8) {
+                    Text(rowTitle)
+                        .font(.custom("HiraMinProN-W3", size: 15))
+                        .foregroundStyle(Color.ink)
+
+                    if record.freshnessLevel.isAlert {
+                        FreshnessChipView(level: record.freshnessLevel)
+                    }
+                }
 
                 if let dateText = rowDate {
                     Text(dateText)
@@ -358,8 +362,11 @@ private struct DetailRecordRow: View {
     }
 
     private var rowTitle: String {
-        let loc = record.location ?? ""
-        return "\(record.quantityLabel) · \(loc)"
+        // 量 · 保管場所 · 購入日
+        var parts = [record.quantityLabel]
+        if let loc = record.location, !loc.isEmpty { parts.append(loc) }
+        if let purchased = DateFormatterUtil.purchasedLabel(record.purchasedAt) { parts.append(purchased) }
+        return parts.joined(separator: " · ")
     }
 
     private var rowDate: String? {

@@ -90,8 +90,14 @@ struct InventoryItem: Identifiable, Equatable {
         self.defaultShelfDays = defaultShelfDays
     }
 
+    /// この在庫行の鮮度。期限判定は行単位が正で、食材単位に混ぜない
     var freshnessLevel: FreshnessLevel {
         FreshnessEstimator.level(purchasedAt: purchasedAt, defaultShelfDays: defaultShelfDays, expiresAt: expiresAt)
+    }
+
+    /// この在庫行の期限目安日（expires_at 優先、無ければ購入日 + 標準日持ち日数）
+    var useByDate: Date? {
+        FreshnessEstimator.useByDate(purchasedAt: purchasedAt, defaultShelfDays: defaultShelfDays, expiresAt: expiresAt)
     }
 }
 
@@ -107,11 +113,18 @@ struct AggregatedInventoryItem: Identifiable, Equatable {
     let earliestExpiry: String?     // Soonest expiration date (手入力 expires_at)
     let alert: Bool                 // True if expiring/freshness is soon or worse
     let records: [InventoryItem]    // Individual records for detail view
-    let purchasedAt: String?        // 最も古い購入日（最リスクレコード基準）
+    let purchasedAt: String?        // 最も古い購入日（表示・参考用。判定には使わない）
     let defaultShelfDays: Int?      // 食材マスタの標準日持ち日数
 
+    /// 行ごとに判定した最悪値。追加で買った新しい行に古い行のアラートは付かない
+    /// （アラート表示・通知は alertRecords 単位で行う）
     var freshnessLevel: FreshnessLevel {
-        FreshnessEstimator.level(purchasedAt: purchasedAt, defaultShelfDays: defaultShelfDays, expiresAt: earliestExpiry)
+        records.map(\.freshnessLevel).min { $0.severityRank < $1.severityRank } ?? .unknown
+    }
+
+    /// アラート対象の在庫行（そろそろ期限／今日使いたい／要確認）
+    var alertRecords: [InventoryItem] {
+        records.filter { $0.freshnessLevel.isAlert }
     }
 }
 

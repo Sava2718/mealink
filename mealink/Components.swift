@@ -548,7 +548,7 @@ struct FreshnessChipView: View {
     private var label: String? {
         switch level {
         case .ok:      return "まだ大丈夫"
-        case .soon:    return "そろそろ"
+        case .soon:    return "そろそろ期限"
         case .today:   return "今日使いたい"
         case .check:   return "要確認"
         case .unknown: return nil

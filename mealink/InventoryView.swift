@@ -216,13 +216,9 @@ struct InventoryView: View {
         }
     }
 
+    /// アラート対象の在庫行数（食材数ではない）
     private var expiringItemsCount: Int {
-        filteredItems.filter(isExpiringItem).count
-    }
-
-    private func isExpiringItem(_ item: AggregatedInventoryItem) -> Bool {
-        let f = item.freshnessLevel
-        return item.alert || f == .soon || f == .today || f == .check
+        filteredItems.reduce(0) { $0 + $1.alertRecords.count }
     }
 
     private func itemCount(for location: LocationFilter) -> Int {
@@ -311,15 +307,10 @@ enum LocationFilter: String, CaseIterable {
 private struct InventoryRowView: View {
     let item: AggregatedInventoryItem
 
-    private var freshness: FreshnessLevel { item.freshnessLevel }
-
-    private var isExpiring: Bool {
-        freshness == .soon || freshness == .today || freshness == .check || item.alert
-    }
+    private var isExpiring: Bool { !item.alertRecords.isEmpty || item.alert }
 
     var body: some View {
-        HStack(spacing: 16) {
-            // Name + meta
+        HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(item.name)
@@ -332,34 +323,34 @@ private struct InventoryRowView: View {
                         .tracking(0.4)
 
                     if item.recordCount > 1 {
-                        Text("· \(item.recordCount) spots")
+                        Text("合計 \(QuantityFormatter.format(item.totalQuantity))\(item.unit)")
                             .font(.system(size: 10))
                             .foregroundStyle(Color.muted)
                     }
                 }
 
-                HStack(spacing: 8) {
-                    HStack(spacing: 3) {
-                        Text(QuantityFormatter.format(item.totalQuantity))
+                // 在庫行ごとに 量 · 保管場所 · 購入日 を出し、アラートはその行にだけ付ける
+                ForEach(item.records) { record in
+                    HStack(spacing: 8) {
+                        Text(record.quantityLabel)
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Color.ink)
-                        Text(item.unit)
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.sub)
-                    }
 
-                    if freshness != .unknown {
-                        FreshnessChipView(level: freshness)
-                    } else if let expiry = item.earliestExpiry {
-                        Text(ExpiryDateFormatter.formatExpiry(expiry))
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.sub)
-                    }
+                        if let location = record.location, !location.isEmpty {
+                            Text(location)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.sub)
+                        }
 
-                    if let expiry = item.earliestExpiry, freshness != .unknown {
-                        Text(ExpiryDateFormatter.formatExpiry(expiry))
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.sub)
+                        if let purchased = DateFormatterUtil.purchasedLabel(record.purchasedAt) {
+                            Text(purchased)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.sub)
+                        }
+
+                        if record.freshnessLevel.isAlert {
+                            FreshnessChipView(level: record.freshnessLevel)
+                        }
                     }
                 }
             }
@@ -370,11 +361,13 @@ private struct InventoryRowView: View {
                 Circle()
                     .fill(Color.ochre)
                     .frame(width: 6, height: 6)
+                    .padding(.top, 6)
             }
 
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .light))
                 .foregroundStyle(Color.muted)
+                .padding(.top, 4)
         }
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity)

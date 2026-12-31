@@ -153,13 +153,11 @@ final class MockDataProvider: DataProvider {
             let oldestPurchasedAt = records.compactMap { $0.purchasedAt }.sorted().first
             let shelfDays = records.first?.defaultShelfDays
 
-            let freshness = FreshnessEstimator.level(
-                purchasedAt: oldestPurchasedAt,
-                defaultShelfDays: shelfDays,
-                expiresAt: earliestExpiry
-            )
-            let alert = records.contains { $0.alert }
-                || freshness == .soon || freshness == .today || freshness == .check
+            // 期限判定は在庫行単位。最古購入日と最早期限を別行から混ぜない
+            let alert = records.contains { $0.alert || $0.freshnessLevel.isAlert }
+            let sortedRecords = records.sorted {
+                ($0.useByDate ?? .distantFuture) < ($1.useByDate ?? .distantFuture)
+            }
 
             return AggregatedInventoryItem(
                 id: ingredientId,
@@ -171,7 +169,7 @@ final class MockDataProvider: DataProvider {
                 recordCount: records.count,
                 earliestExpiry: earliestExpiry,
                 alert: alert,
-                records: records,
+                records: sortedRecords,
                 purchasedAt: oldestPurchasedAt,
                 defaultShelfDays: shelfDays
             )
@@ -348,13 +346,11 @@ ingredients:ingredients_id(
             let oldestPurchasedAt = records.compactMap { $0.purchasedAt }.sorted().first
             let shelfDays = records.first?.defaultShelfDays
 
-            let freshness = FreshnessEstimator.level(
-                purchasedAt: oldestPurchasedAt,
-                defaultShelfDays: shelfDays,
-                expiresAt: earliestExpiry
-            )
-            let alert = records.contains { $0.alert }
-                || freshness == .soon || freshness == .today || freshness == .check
+            // 期限判定は在庫行単位。最古購入日と最早期限を別行から混ぜない
+            let alert = records.contains { $0.alert || $0.freshnessLevel.isAlert }
+            let sortedRecords = records.sorted {
+                ($0.useByDate ?? .distantFuture) < ($1.useByDate ?? .distantFuture)
+            }
 
             return AggregatedInventoryItem(
                 id: ingredientId,
@@ -366,7 +362,7 @@ ingredients:ingredients_id(
                 recordCount: records.count,
                 earliestExpiry: earliestExpiry,
                 alert: alert,
-                records: records,
+                records: sortedRecords,
                 purchasedAt: oldestPurchasedAt,
                 defaultShelfDays: shelfDays
             )
