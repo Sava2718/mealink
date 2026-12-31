@@ -139,3 +139,52 @@ struct IngredientUnitsTests {
         #expect(StorageLocation.label(storageType: nil) == "冷蔵")
     }
 }
+
+/// レシピの不足分を、買う数に直す
+@MainActor
+struct RecipeShortageTests {
+    private let porkUnits = IngredientUnits(unit: "g", subUnit: "パック", subUnitAmount: 200)
+    private let pork = UnitConverter(mainUnit: "g", baseUnit: "g", standardAmount: 1, subUnit: "パック", subUnitAmount: 200)
+    private let cabbageUnits = IngredientUnits(unit: "玉", subUnit: nil, subUnitAmount: nil)
+    private let cabbage = UnitConverter(mainUnit: "玉", baseUnit: "g", standardAmount: 1200, subUnit: nil, subUnitAmount: nil)
+
+    private func item(needed: Double?, unit: String?, recipeId: UUID?) -> ShoppingListItem {
+        var item = ShoppingListItem(
+            id: UUID(), ingredientId: UUID(), name: "豚こま切れ肉", amount: 1, unit: "パック",
+            source: "recipe_shortage", sourceRecipeId: recipeId, checkedAt: nil, addedToInventoryAt: nil, createdAt: nil
+        )
+        item.neededAmount = needed
+        item.neededUnit = unit
+        return item
+    }
+
+    private func request(_ shortage: Double, recipeId: UUID?) -> RecipeShortageRequest {
+        RecipeShortageRequest(ingredientId: UUID(), name: "豚こま切れ肉", shortage: shortage, unit: "g", source: "recipe_shortage", sourceRecipeId: recipeId)
+    }
+
+    @Test func roundsUpToWholePacks() {
+        #expect(porkUnits.purchaseQuantity(needed: 150, unit: "g", converter: pork) == 1)
+        #expect(porkUnits.purchaseQuantity(needed: 200, unit: "g", converter: pork) == 1)
+        #expect(porkUnits.purchaseQuantity(needed: 250, unit: "g", converter: pork) == 2)
+        #expect(cabbageUnits.purchaseQuantity(needed: 200, unit: "g", converter: cabbage) == 1)
+        // 量が分からない・換算できない時は1つ
+        #expect(porkUnits.purchaseQuantity(needed: nil, unit: "", converter: pork) == 1)
+        #expect(porkUnits.purchaseQuantity(needed: 3, unit: "大さじ", converter: pork) == 1)
+    }
+
+    @Test func needsAreCombinedAcrossRecipes() {
+        let curry = UUID()
+        let existing = item(needed: 150, unit: "g", recipeId: curry)
+        let other = SupabaseShoppingListRepository.combinedNeed(existing: existing, needed: 100, unit: "g", request: request(100, recipeId: UUID()), converter: pork)
+        #expect(other?.quantity == 250)
+        // 同じレシピから2回押しても増えない
+        let same = SupabaseShoppingListRepository.combinedNeed(existing: existing, needed: 150, unit: "g", request: request(150, recipeId: curry), converter: pork)
+        #expect(same?.quantity == 150)
+    }
+
+    @Test func neededTextIsReadable() {
+        #expect(item(needed: 150, unit: "g", recipeId: nil).neededText == "150g必要")
+        #expect(item(needed: 2, unit: "大さじ", recipeId: nil).neededText == "大さじ2必要")
+        #expect(item(needed: nil, unit: nil, recipeId: nil).neededText == nil)
+    }
+}

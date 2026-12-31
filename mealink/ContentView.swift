@@ -1000,11 +1000,11 @@ private struct HomeView: View {
             }
 
             do {
-                try await shoppingRepo.addItem(
-                    ShoppingListInsertRequest(
+                try await shoppingRepo.addRecipeShortage(
+                    RecipeShortageRequest(
                         ingredientId: ingredientId,
                         name: suggestion.missing.ingredientName,
-                        quantity: suggestion.missing.shortageAmount ?? 1,
+                        shortage: suggestion.missing.shortageAmount,
                         unit: suggestion.missing.requiredUnit,
                         source: "one_more_item",
                         sourceRecipeId: suggestion.recipe.recipe_id
@@ -1815,7 +1815,8 @@ private struct ShoppingListView: View {
                 name: linkedName,
                 quantity: amount,
                 unit: linkedUnit,
-                ingredientId: linkedId
+                ingredientId: linkedId,
+                clearsNeededAmount: item.neededAmount != nil && item.ingredientId != linkedId
             )
             successMessage = "買い物リストを更新しました"
             await reload()
@@ -1982,7 +1983,8 @@ private struct ShoppingListView: View {
                             name: linkedName,
                             quantity: item.amount,
                             unit: linkedUnit,
-                            ingredientId: resolvedIngredientId
+                            ingredientId: resolvedIngredientId,
+                            clearsNeededAmount: false
                         )
                     }
                     let target = ShoppingListItem(
@@ -2212,7 +2214,7 @@ private struct ShoppingListRow: View {
                 ? "食品 · 買い物完了時に在庫へ追加されます"
                 : "その他 · 編集から食材に紐づけできます"
         }
-        return item.recipeText
+        return [item.recipeText, item.neededText].compactMap { $0 }.joined(separator: " · ")
     }
     let onToggle: () -> Void
     let onEdit: () -> Void

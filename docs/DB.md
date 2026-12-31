@@ -134,9 +134,9 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `updated_at` | コード未参照（upsert でも書いていない）。DB 側デフォルト／トリガ想定 | 保持 |
 | `steps` | 編集済み手順（jsonb）。`20261226_add_my_recipe_steps.sql` で追加済み。保存・復元 | 必須 |
 
-### shopping_list_items（13列、2026-12-31実データ確認済み）
+### shopping_list_items（15列、2026-12-31実データ確認済み）
 
-2026-12-31に `20261231_drop_unused_columns.sql` を実行済み。実行前の実テーブルには `checked_at` / `added_to_inventory_at` / `is_food` が既にあり（12/30確認時点の記録と異なる）、`checked` / `storage_type` / `sort_order` は無かった。実行後は下表の13列（`updated_at` は実在しない）。
+2026-12-31に `20261231_drop_unused_columns.sql` を実行済み。実行前の実テーブルには `checked_at` / `added_to_inventory_at` / `is_food` が既にあり（12/30確認時点の記録と異なる）、`checked` / `storage_type` / `sort_order` は無かった。実行後は下表の `needed_quantity` / `needed_unit` を除く13列（この2列は `20261231_shopping_needed_amount.sql` で追加。`updated_at` は実在しない）。
 
 | カラム | 何に使われているか | 要否 |
 |---|---|---|
@@ -144,8 +144,10 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `user_id` | 所有者。絞り込み | 必須 |
 | `ingredient_id` | 食材への紐づけ。在庫反映の対象判定 | 必須 |
 | `name` | 項目名（フリーテキスト可） | 必須 |
-| `quantity` | 数量 | 必須 |
-| `unit` | 単位 | 必須 |
+| `quantity` | 買う量 | 必須 |
+| `unit` | 買う量の単位（食材マスタの `sub_unit`、空なら `unit`） | 必須 |
+| `needed_quantity` | レシピの不足量（150g の 150）。手動追加は null。「150g必要」の表示と、別レシピの不足を足す時に使う | 必須 |
+| `needed_unit` | `needed_quantity` の単位 | 必須 |
 | `source` | 生成元（`manual` / `recipe_shortage` / `one_more_item`）。表示ラベル | 必須 |
 | `source_recipe_id` | 生成元レシピ | 必須 |
 | `created_at` | 並び順の第2キー | 必須 |
@@ -297,6 +299,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `20261230_ingredient_unit_basis.sql` | 実行済み（単位基盤・実機確認済み） |
 | `20261230_name_kana_hiragana.sql` | 実行済み（全件ひらがな化をユーザー確認済み） |
 | `20261230_fix_storage_and_milk_unit.sql` | storage_type 英語化はユーザー実施済み。本単位は実機確認済み |
+| `20261231_shopping_needed_amount.sql` | 実行済み（2026-12-31。買い物リストに必要量の列を足す） |
 | `20261231_purchase_units.sql` | 実行済み（2026-12-31。買う時の単位を食材マスタに入れる。72件更新） |
 | `20261231_drop_unused_columns.sql` | 実行済み（2026-12-31。`default_shelf_life_days` 削除、`sort_order` 追加を確認） |
 | `20261231_drop_travel_tables.sql` | 実行済み（2026-12-31。0行・コード参照なしの travel_trips / travel_pins を削除） |

@@ -23,6 +23,18 @@ struct IngredientUnits: Equatable {
         }
         return ((quantity * subUnitAmount * 100).rounded() / 100, unit)
     }
+
+    /// レシピの不足量を満たすのに買う数。端数は切り上げる（豚こま150g → 1パック、250g → 2パック）。
+    /// 量が決まっていない・換算できない（大さじ等）時は1つ買えば足りるとみなす
+    func purchaseQuantity(needed: Double?, unit neededUnit: String, converter: UnitConverter) -> Double {
+        guard let needed, needed > 0,
+              let neededBase = converter.baseAmountPerUnit(neededUnit),
+              let purchaseBase = converter.baseAmountPerUnit(purchaseUnit), purchaseBase > 0 else {
+            return 1
+        }
+        // 約の値同士の計算なので、わずかな端数（1.001パック等）では1つ増やさない
+        return max(1, (needed * neededBase / purchaseBase - 0.01).rounded(.up))
+    }
 }
 
 /// `ingredients.storage_type`（英語）を、在庫の保存場所の表示値に直す

@@ -156,11 +156,11 @@ struct RecipeDetailView: View, Hashable {
             do {
                 for ingredient in missingIngredients {
                     guard let ingredientId = ingredient.ingredientId else { continue }
-                    try await shoppingListRepository.addItem(
-                        ShoppingListInsertRequest(
+                    try await shoppingListRepository.addRecipeShortage(
+                        RecipeShortageRequest(
                             ingredientId: ingredientId,
                             name: ingredient.name,
-                            quantity: ingredient.shortageAmount ?? Double(ingredient.requiredAmount ?? 1),
+                            shortage: ingredient.shortageAmount ?? ingredient.requiredAmount,
                             unit: ingredient.requiredUnit,
                             source: "recipe_shortage",
                             sourceRecipeId: recipe.id
