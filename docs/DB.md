@@ -297,6 +297,10 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `20261230_fix_storage_and_milk_unit.sql` | storage_type 英語化はユーザー実施済み。本単位は実機確認済み |
 | `20261231_drop_unused_columns.sql` | 実行済み（2026-12-31。`default_shelf_life_days` 削除、`sort_order` 追加を確認） |
 | `20261231_drop_travel_tables.sql` | 実行済み（2026-12-31。0行・コード参照なしの travel_trips / travel_pins を削除） |
+| `20261231_add_ingredients_bulk.sql` | 実行済み（2026-12-31。master 150→221） |
+| `20261231_add_recipes_bulk.sql` | 実行済み（2026-12-31。master 200→249。酒・油等の調味料材料はマスタ不在で落ちた） |
+| `20261231_seasoning_existence_check.sql` | 実行済み（2026-12-31。ビュー/RPCを調味料存在判定に作り替え） |
+| `20261231_add_seasonings.sql` | **未実行**（調味料78件追加＋レシピ材料紐付け直し441行） |
 
 ## 検証クエリ
 
@@ -318,6 +322,47 @@ from public.ingredients;
 select count(*) filter (where description is not null) as desc_rows,
        count(*) filter (where difficulty is not null) as difficulty_rows
 from public.recipes;
+```
+
+## DBに追加する時の条件・要件
+
+マスタ食材・レシピ等をDBに追加する時は、以下を満たすこと（2026-12-31制定。既存データを確認せず触って壊した反省を含む）。
+
+### 追加前の確認
+
+- 既存データがどの値・分類・言語で管理されているか、実データで確認してから触る。NULLを埋める値で既存の語彙と混ぜない。category等の既存taxonomyを勝手に改名しない
+- 追加候補が既にマスタにあるか `normalized_name` で照合する。表記ゆれ（料理酒／酒、揚げ油／サラダ油等）は既存名に寄せ、別建てにする場合は理由を候補ドキュメントに残す
+- 参照ファイル（単位基盤マッピング等）に名前があることは、実マスタに存在する証明にならない。実データの件数・名前で確認する（2026-12-31: マッピング191件に対し実マスタは150件で、酒・サラダ油・ごま油・オリーブオイルが無くレシピ材料から落ちていた）
+
+### 食材マスタ追加時の必須カラム
+
+`name` / `normalized_name`（表示名と同値、trim+lowercase前提）/ `name_kana`・`name_kana_plain`（ひらがな統一）/ `category`（既存taxonomyから選ぶ）/ `unit`（メイン単位=表示・在庫）/ `base_unit`（換算の物差し g/ml/個）/ `standard_amount`（unit 1つあたりのbase量、約の値）/ `sub_unit`・`sub_unit_amount`（買い物単位がある場合のみ）/ `storage_type`（英語 `fridge`/`pantry`/`freezer`）/ `default_shelf_days`（標準日持ち）/ `scope='master'` / `status='active'`。NULLのまま入れない。
+
+### カテゴリの付け方
+
+- 既存taxonomy（野菜/肉類/調味料/魚介類/卵・乳製品/主食・粉類/加工食品/その他/果物/飲み物 等）から選ぶ。新カテゴリは作らない（作る場合はユーザー判断）
+- **調味料は category='調味料' で判定する。名前判定はしない**（2026-12-31決定。酒・油等もカテゴリを調味料にして対応する）
+- 調味料の方針: 残量管理しない。レシピには必要量とともに入れるが、作れる判定では在庫に存在すれば量の比較なしで充足、無ければ不足。調理時の在庫消費でも引かない。「まだある？」と聞く仕組みは作らない
+
+### SQLの書き方
+
+- `supabase/migrations/YYYYMMDD_<内容>.sql` に置き、冪等にする（同名master・既存の組み合わせはスキップ、再実行可能）
+- 材料を名前で引く insert は、マスタに無い材料が黙って落ちる。追加前に材料名が全てマスタにあるか確認し、落ちる分は先にマスタへ追加するか、紐付け直しSQLを用意する
+- 実行したらSQL冒頭コメントと本書の状態表を実行済み・実件数に更新する
+
+### 実行前後の確認クエリ
+
+```sql
+-- 実行前: 現在の件数
+select scope, count(*) from public.ingredients group by scope;
+select scope, count(*) from public.recipes group by scope;
+-- 実行後: 件数の増分、材料・手順の欠け、カテゴリ・storage_typeの語彙混入
+select r.name from public.recipes r left join public.recipe_ingredients ri on ri.recipe_id=r.id
+where r.scope='master' group by r.name having count(ri.id)=0;
+select category, count(*) from public.ingredients where scope='master' group by category order by 2 desc;
+select storage_type, count(*) from public.ingredients group by storage_type;
+select count(*) from public.ingredients where scope='master'
+  and (unit is null or base_unit is null or standard_amount is null or storage_type is null or name_kana is null);
 ```
 
 ## 原則
