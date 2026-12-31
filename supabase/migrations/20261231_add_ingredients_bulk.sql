@@ -1,4 +1,4 @@
--- 食材マスタ一括追加（2026-12-31、日常レシピ105件の材料抽出から不足分、未実行）
+-- 食材マスタ一括追加（2026-12-31、日常レシピ105件の材料抽出から不足分、実行済み（2026-12-31、master 150→221、71件追加・3件は既存重複でスキップ））
 -- 冪等: normalized_name が既存（master）と重なる行は入れない
 -- 標準量・日持ちは概算。実行前に docs/ingredients-candidates.md を確認すること
 insert into public.ingredients (name, normalized_name, name_kana, name_kana_plain, category, unit, base_unit, standard_amount, sub_unit, sub_unit_amount, storage_type, default_shelf_days, scope, status)
