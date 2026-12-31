@@ -9,7 +9,7 @@
 - **必須**: コードが読み書きする、または RLS・主キー・外部キーとして要る
 - **保持**: コード未参照だが、コンテンツ資産・監査・将来用途として残す（削除しない判断）
 - **削除予定**: 不要と判断し、マイグレーションで落とす
-- **追加予定**: コードが参照するのに実テーブルに無い。マイグレーションで足す
+- 必須: コードが参照するのに実テーブルに無い。マイグレーションで足す
 
 ## テーブル一覧
 
@@ -41,7 +41,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 
 ## 実データ確認済みテーブル
 
-### ingredients（20列）
+### ingredients（19列）
 
 | カラム | 何に使われているか | 要否 |
 |---|---|---|
@@ -57,7 +57,6 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `merged_into_id` | コード未参照。名寄せ（統合先）用に用意された列。値が入っている行があるか要確認 | 保持（要確認） |
 | `name_kana` | 読み仮名（ひらがな統一）。検索・一致判定 | 必須 |
 | `storage_type` | 保存場所の種別。**英語で管理**: `fridge` / `pantry` / `freezer`。ユーザー登録時のデフォルト書き込みのみで、読み取りは未実装（保存場所選択UIの初期値にする想定 → [todo.md](todo.md)） | 必須 |
-| `default_shelf_life_days` | コード未参照。`default_shelf_days` と重複する旧カラム | **削除予定**（`20261231_drop_unused_columns.sql`。値は先に `default_shelf_days` へ寄せる） |
 | `icon_emoji` | コード未参照（絵文字は `DataProvider.emojiFor` が category から決めている）。マスタ資産として残すか、表示に使うか要判断 | 保持（要確認） |
 | `name_kana_plain` | 濁音を清音化した検索用読み（`searchIngredients` の `ilike` 条件） | 必須 |
 | `default_shelf_days` | 標準日持ち日数。購入日 + この日数で鮮度推定（`DataProvider` → `FreshnessEstimator`） | 必須 |
@@ -135,13 +134,9 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `updated_at` | コード未参照（upsert でも書いていない）。DB 側デフォルト／トリガ想定 | 保持 |
 | `steps` | 編集済み手順（jsonb）。`20261226_add_my_recipe_steps.sql` で追加済み。保存・復元 | 必須 |
 
-### shopping_list_items（12列 + 追加予定4列）
+### shopping_list_items（13列、2026-12-31実データ確認済み）
 
-**コードと実テーブルが食い違っている。** コード（`ShoppingListRepository`）は
-`checked_at` / `added_to_inventory_at` / `sort_order` / `is_food` を読み書きするが、
-実テーブルには無く、代わりにコード未参照の `checked`（boolean）と `storage_type` がある。
-この状態では買い物リスト取得の主経路・フォールバック経路とも失敗し得るため、
-`20261231_drop_unused_columns.sql` で不足カラムの追加と不要カラムの削除を一括で行う。
+2026-12-31に `20261231_drop_unused_columns.sql` を実行済み。実行前の実テーブルには `checked_at` / `added_to_inventory_at` / `is_food` が既にあり（12/30確認時点の記録と異なる）、`checked` / `storage_type` / `sort_order` は無かった。実行後は下表の13列（`updated_at` は実在しない）。
 
 | カラム | 何に使われているか | 要否 |
 |---|---|---|
@@ -153,14 +148,11 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `unit` | 単位 | 必須 |
 | `source` | 生成元（`manual` / `recipe_shortage` / `one_more_item`）。表示ラベル | 必須 |
 | `source_recipe_id` | 生成元レシピ | 必須 |
-| `checked` | コード未参照。チェック状態は `checked_at` へ移行する | **削除予定**（値は移行してから落とす） |
 | `created_at` | 並び順の第2キー | 必須 |
-| `updated_at` | コード未参照。監査用（移行時の `checked_at` 補完にも使う） | 保持 |
-| `storage_type` | コード未参照。保存場所は `ingredients.storage_type` と `inventory.location` で管理 | **削除予定** |
-| `checked_at` | チェック時刻。`isChecked` 判定・更新 | **追加予定** |
-| `added_to_inventory_at` | 在庫追加済み時刻。表示対象の絞り込み・Undo | **追加予定** |
-| `sort_order` | 並び順（1024刻み）。取得の第1キー、並べ替え保存 | **追加予定** |
-| `is_food` | 食品／非食品の区分。仕分け初期値（`20261226_add_shopping_list_is_food.sql` の内容を含む） | **追加予定** |
+| `checked_at` | チェック時刻。`isChecked` 判定・更新 | 必須 |
+| `added_to_inventory_at` | 在庫追加済み時刻。表示対象の絞り込み・Undo | 必須 |
+| `sort_order` | 並び順（1024刻み）。取得の第1キー、並べ替え保存 | 必須 |
+| `is_food` | 食品／非食品の区分。仕分け初期値（`20261226_add_shopping_list_is_food.sql` の内容を含む） | 必須 |
 
 ## コードから推定したテーブル（実カラム未確認）
 
@@ -303,12 +295,12 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | SQL | 状態 |
 |---|---|
 | `20261226_add_my_recipe_steps.sql` | 実行済み（`my_recipes.steps` 実在） |
-| `20261226_add_shopping_list_is_food.sql` | 未実行。`20261231_drop_unused_columns.sql` に同内容を含むため、そちらを実行すれば不要 |
-| `20261226_add_user_item_dictionary.sql` | 実行有無未確認 |
+| `20261226_add_shopping_list_is_food.sql` | 不要（`is_food` 実在を2026-12-31確認） |
+| `20261226_add_user_item_dictionary.sql` | 実行済み（テーブル実在を2026-12-31確認） |
 | `20261230_ingredient_unit_basis.sql` | 実行済み（単位基盤・実機確認済み） |
 | `20261230_name_kana_hiragana.sql` | 実行済み（全件ひらがな化をユーザー確認済み） |
 | `20261230_fix_storage_and_milk_unit.sql` | storage_type 英語化はユーザー実施済み。本単位は実機確認済み |
-| `20261231_drop_unused_columns.sql` | **実行待ち**（買い物リスト不足カラム追加＋不要カラム削除） |
+| `20261231_drop_unused_columns.sql` | 実行済み（2026-12-31。`default_shelf_life_days` 削除、`sort_order` 追加を確認） |
 
 ## 検証クエリ
 
