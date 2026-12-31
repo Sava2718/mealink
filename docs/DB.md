@@ -31,7 +31,6 @@
 | `leftover_stock` | 作り置き残量 | コードから推定 |
 | `daily_plans` | 日次献立計画 | コードから推定 |
 | `daily_plan_recipes` | 日次献立計画とレシピの中間テーブル | RPC 経由のみ。カラム未確認 |
-| `travel_trips` / `travel_pins` | 旅行関連 | **コード参照なし**。行数確認のうえ削除検討 |
 
 ビュー: `v_recipe_summary`、`v_recipe_requirements_with_stock`（レシピ提案・不足食材計算用。定義は未確認）
 RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipes`、
@@ -278,10 +277,6 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 レシピとの対応は `daily_plan_recipes` と RPC
 （`rpc_add_recipe_to_today_dinner` 等）が担う想定で、カラムは未確認。
 
-### travel_trips / travel_pins（カラム未確認）
-
-コード全体に参照が無い。行数を確認し、空ならテーブルごと削除を検討する
-（確認クエリは `20261231_drop_unused_columns.sql` 末尾コメント）。
 
 ## ingredients の名前まわりとユーザー登録
 
@@ -301,6 +296,7 @@ RPC: `rpc_recipe_summary`、`rpc_recipe_requirements`、`rpc_today_dinner_recipe
 | `20261230_name_kana_hiragana.sql` | 実行済み（全件ひらがな化をユーザー確認済み） |
 | `20261230_fix_storage_and_milk_unit.sql` | storage_type 英語化はユーザー実施済み。本単位は実機確認済み |
 | `20261231_drop_unused_columns.sql` | 実行済み（2026-12-31。`default_shelf_life_days` 削除、`sort_order` 追加を確認） |
+| `20261231_drop_travel_tables.sql` | 実行済み（2026-12-31。0行・コード参照なしの travel_trips / travel_pins を削除） |
 
 ## 検証クエリ
 
