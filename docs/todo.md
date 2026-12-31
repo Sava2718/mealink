@@ -19,5 +19,6 @@
 - [ ] 厳密な量が必要な場面との整合: お菓子作りやレシピ再現では厳密な量が要る（牛乳100g必要で50gしかないと困る）。緩い在庫管理（帯・推定）と、厳密さが必要な場面の整合をどう取るか。定期的な在庫確認（棚卸し）で乖離をリセットする案も含む
 - [ ] 単位変換のユーザー上書き: 標準量と違う場合（500mlパック、豆腐400g等）に、ユーザーごとに換算を上書きできる設定を用意し、認証ユーザーに紐づけて保存する。換算できない組み合わせを一度だけ聞いて覚えるUIも含む
 - [ ] 在庫表示への換算併記（0.7パック（約700ml）等）と Figma 該当画面への反映
-- [ ] 未実行マイグレーションの確認・実行: `20261226_add_shopping_list_is_food.sql` は未実行（実テーブルに `is_food` カラムが無いことを2026-12-30確認）。`20261226_add_user_item_dictionary.sql` の実行有無も合わせて確認し、未実行分を実行する。`20261230_fix_storage_and_milk_unit.sql`（storage_type英語統一・牛乳等の本単位）も実行する
-- [ ] `supabase/migrations/20261230_name_kana_hiragana.sql` を Supabase SQL Editor で実行し、末尾の検証クエリで name_kana の NULL・漢字・カタカナ残り（既存レシピ96件分を含む）を確認する
+- [ ] `supabase/migrations/20261231_drop_unused_columns.sql` を Supabase SQL Editor で実行する（買い物リストの不足カラム `checked_at` / `added_to_inventory_at` / `sort_order` / `is_food` 追加＋ `checked` の値移行、不要カラム `ingredients.default_shelf_life_days` / `shopping_list_items.checked` / `shopping_list_items.storage_type` の削除）。破壊的変更のため SQL 冒頭の実行前確認（バックアップ・ビュー/RPC依存確認）を先に行う。実行すれば `20261226_add_shopping_list_is_food.sql` は不要
+- [ ] `20261226_add_user_item_dictionary.sql` の実行有無を確認し、未実行なら実行する（未実行でもアプリは辞書なしで動く）
+- [ ] DB棚卸しの要確認分を実データで確認する: 推定テーブルの実カラム（profiles / recipe_steps / favorites / cooking_events / meal_records / meal_record_recipes / leftover_stock / daily_plans / daily_plan_recipes）、`ingredients.merged_into_id` / `icon_emoji`、`recipes.description` / `difficulty` の値の有無、コード参照のない `travel_trips` / `travel_pins` の行数（空なら削除検討）。検証クエリは docs/DB.md 末尾
