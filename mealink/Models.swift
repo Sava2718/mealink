@@ -202,20 +202,14 @@ struct RecipeIngredientDetail: Identifiable {
 /// レシピ側の必要量表示はそのまま残す。
 enum SeasoningPolicy {
     static func isSeasoning(category: String?, name: String) -> Bool {
-        if category == "調味料" {
-            return true
+        if let category {
+            return category == "調味料"
         }
-        // カテゴリが調味料以外でも、名前が調味料なら調味料扱い
-        // （酒=飲み物、油=その他などマスタの分類ゆれを吸収する）
-        let keywords = ["醤油", "しょうゆ", "塩", "こしょう", "胡椒", "砂糖", "みりん",
-                        "酒", "酢", "味噌", "みそ", "油", "ソース", "ケチャップ",
-                        "マヨネーズ", "豆板醤", "甜麺醤", "コチュジャン", "だし", "出汁",
-                        "コンソメ", "鶏ガラ", "カレー粉", "カレールー", "シチュールー",
-                        "片栗粉", "小麦粉", "薄力粉", "パン粉", "ごま", "胡麻",
-                        "七味", "一味", "山椒", "わさび", "からし", "マスタード",
-                        "はちみつ", "蜂蜜", "バター", "マーガリン", "ドレッシング",
-                        "ポン酢", "めんつゆ", "白だし", "焼肉のたれ", "たれ", "タレ"]
-        return keywords.contains { name.contains($0) }
+        // カテゴリ不明時のフォールバック（旧来の名前推定）
+        return name.contains("醤油") || name.contains("しょうゆ") ||
+            name.contains("塩") || name.contains("こしょう") || name.contains("胡椒") ||
+            name.contains("砂糖") || name.contains("みりん") || name.contains("酒") ||
+            name.contains("酢") || name.contains("味噌") || name.contains("油")
     }
 }
 
