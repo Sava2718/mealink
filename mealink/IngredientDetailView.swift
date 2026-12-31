@@ -275,8 +275,8 @@ struct IngredientDetailView: View {
                         alert: false,
                         expiresAt: expiresAt,
                         location: location,
-                        purchasedAt: record.purchasedAt,
-                        defaultShelfDays: record.defaultShelfDays
+                        purchasedAt: DateFormatterUtil.todayString(),
+                        defaultShelfDays: records.first?.defaultShelfDays
                     )
                 )
             }
