@@ -39,6 +39,38 @@ struct DBRecipeSummaryRow: Identifiable, Decodable, Hashable {
         case can_cook
         case sort_order
     }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        recipe_id = try container.decode(UUID.self, forKey: .recipe_id)
+        recipe_name = try container.decodeIfPresent(String.self, forKey: .recipe_name) ?? ""
+        name_kana = try container.decodeIfPresent(String.self, forKey: .name_kana)
+        cuisine = try container.decodeIfPresent(String.self, forKey: .cuisine)
+        category = try container.decodeIfPresent(String.self, forKey: .category)
+        cook_time = try container.decodeIfPresent(Int.self, forKey: .cook_time)
+        servings = try container.decodeIfPresent(Int.self, forKey: .servings)
+        photo_url = try container.decodeIfPresent(String.self, forKey: .photo_url)
+        thumb_url = try container.decodeIfPresent(String.self, forKey: .thumb_url)
+        shortage_items_count = try container.decodeIfPresent(Int.self, forKey: .shortage_items_count) ?? 0
+        // RPCがnullを返すレシピがあるため、nullはfalseに寄せる
+        can_cook = try container.decodeIfPresent(Bool.self, forKey: .can_cook) ?? false
+        sort_order = try container.decodeIfPresent(Int.self, forKey: .sort_order)
+    }
+
+    init(recipe_id: UUID, recipe_name: String, name_kana: String?, cuisine: String?, category: String?, cook_time: Int?, servings: Int?, photo_url: String?, thumb_url: String?, shortage_items_count: Int, can_cook: Bool, sort_order: Int?) {
+        self.recipe_id = recipe_id
+        self.recipe_name = recipe_name
+        self.name_kana = name_kana
+        self.cuisine = cuisine
+        self.category = category
+        self.cook_time = cook_time
+        self.servings = servings
+        self.photo_url = photo_url
+        self.thumb_url = thumb_url
+        self.shortage_items_count = shortage_items_count
+        self.can_cook = can_cook
+        self.sort_order = sort_order
+    }
 }
 
 struct DBRecipeRequirementRow: Identifiable, Decodable, Hashable {
