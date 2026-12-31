@@ -814,11 +814,11 @@ private struct HomeView: View {
                 (freshnessScores[$0.recipe_id] ?? 0) > (freshnessScores[$1.recipe_id] ?? 0)
             }.prefix(4).map { $0 }
 
-            oneMoreSuggestions = try await buildOneMoreSuggestions(from: allRecipes)
+            oneMoreSuggestions = try await buildOneMoreSuggestions(from: allRecipes, inventory: inventory)
             if let shoppingRepo {
                 shoppingItems = try await shoppingRepo.fetchActiveItems()
             } else {
-                shoppingItems = try await buildShoppingItems(from: plannedRecipes)
+                shoppingItems = try await buildShoppingItems(from: plannedRecipes, inventory: inventory)
             }
             // 期限アラートは在庫行単位。追加で買った新しい行は対象にならない
             expiringItems = inventory
@@ -862,17 +862,21 @@ private struct HomeView: View {
         isLoading = false
     }
 
-    private func buildShoppingItems(from recipes: [DBRecipeSummaryRow]) async throws -> [ShoppingListItem] {
+    private func buildShoppingItems(from recipes: [DBRecipeSummaryRow], inventory: [AggregatedInventoryItem]) async throws -> [ShoppingListItem] {
         var grouped: [String: ShoppingListItem] = [:]
 
         for recipe in recipes {
             let requirements = try await dataProvider.fetchRecipeRequirements(recipeId: recipe.recipe_id)
             for requirement in requirements {
-                guard (requirement.shortageAmount ?? 0) > 0 else { continue }
-                guard !isCommonSeasoning(requirement.ingredientName, unit: requirement.requiredUnit) else { continue }
+                // 調味料は存在判定: 在庫にあれば不足にしない、無ければ不足として買う
+                if isSeasoning(requirement, inventory: inventory) {
+                    guard !existsInStock(requirement, inventory: inventory) else { continue }
+                } else {
+                    guard (requirement.shortageAmount ?? 0) > 0 else { continue }
+                }
 
                 let key = "\(requirement.ingredientName)|\(requirement.requiredUnit)"
-                let amount = requirement.shortageAmount ?? 0
+                let amount = requirement.shortageAmount ?? requirement.requiredAmount ?? 1
                 if var existing = grouped[key] {
                     existing.amount += amount
                     grouped[key] = existing
@@ -898,17 +902,15 @@ private struct HomeView: View {
         }
     }
 
-    private func buildOneMoreSuggestions(from recipes: [DBRecipeSummaryRow]) async throws -> [OneMoreRecipeSuggestion] {
+    private func buildOneMoreSuggestions(from recipes: [DBRecipeSummaryRow], inventory: [AggregatedInventoryItem]) async throws -> [OneMoreRecipeSuggestion] {
         var result: [OneMoreRecipeSuggestion] = []
         let candidates = recipes.filter { !$0.can_cook && $0.shortage_items_count == 1 }
 
         for recipe in candidates.prefix(12) {
             let requirements = try await dataProvider.fetchRecipeRequirements(recipeId: recipe.recipe_id)
-            guard let missing = requirements.first(where: {
-                ($0.shortageAmount ?? 0) > 0
-                    && $0.ingredientId != nil
-                    && !isCommonSeasoning($0.ingredientName, unit: $0.requiredUnit)
-            }) else { continue }
+            // 不足が1つだけのレシピを、調味料の存在判定込みで数え直す
+            let missingItems = requirements.filter { isMissing($0, inventory: inventory) && $0.ingredientId != nil }
+            guard missingItems.count == 1, let missing = missingItems.first else { continue }
             result.append(OneMoreRecipeSuggestion(recipe: recipe, missing: missing))
             if result.count >= 3 { break }
         }
@@ -916,19 +918,31 @@ private struct HomeView: View {
         return result
     }
 
-    private func isCommonSeasoning(_ name: String, unit: String) -> Bool {
-        unit == "適量"
-            || name.contains("醤油")
-            || name.contains("しょうゆ")
-            || name.contains("塩")
-            || name.contains("こしょう")
-            || name.contains("胡椒")
-            || name.contains("砂糖")
-            || name.contains("みりん")
-            || name.contains("酒")
-            || name.contains("酢")
-            || name.contains("味噌")
-            || name.contains("油")
+    /// 調味料かどうか（カテゴリ優先、無ければ在庫のカテゴリ、それも無ければ名前推定）
+    private func isSeasoning(_ requirement: DBRecipeRequirementRow, inventory: [AggregatedInventoryItem]) -> Bool {
+        let stockCategory = inventory.first {
+            ($0.id == requirement.ingredientId)
+                || $0.name.ingredientMatchKey() == requirement.ingredientName.ingredientMatchKey()
+        }?.category
+        return SeasoningPolicy.isSeasoning(
+            category: requirement.ingredientCategory ?? stockCategory,
+            name: requirement.ingredientName
+        )
+    }
+
+    private func existsInStock(_ requirement: DBRecipeRequirementRow, inventory: [AggregatedInventoryItem]) -> Bool {
+        inventory.contains {
+            ($0.id == requirement.ingredientId)
+                || $0.name.ingredientMatchKey() == requirement.ingredientName.ingredientMatchKey()
+        }
+    }
+
+    /// 不足判定。調味料は存在判定、それ以外は量比較
+    private func isMissing(_ requirement: DBRecipeRequirementRow, inventory: [AggregatedInventoryItem]) -> Bool {
+        if isSeasoning(requirement, inventory: inventory) {
+            return !existsInStock(requirement, inventory: inventory)
+        }
+        return (requirement.shortageAmount ?? 0) > 0
     }
 
     private func expiryDaysLabel(for item: InventoryItem) -> String {

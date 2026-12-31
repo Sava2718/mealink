@@ -9,6 +9,7 @@
 
 ## 機能
 
+- [ ] サーバーRPCの調味料存在判定を適用する: `rpc_recipe_summary` / `rpc_recipe_requirements`（とビュー）の現在の定義をDBから取得し、`supabase/migrations/20261231_seasoning_existence_check.sql` の判定式へ差し替えて実行する。適用までは一覧系の `can_cook` / `shortage_items_count` が旧判定（調味料も量比較）のまま。クライアント側（レシピ詳細・買い物リスト生成・あと一品）は実装済み
 - [ ] Figma「mealink 全画面」へ直近変更を反映する（在庫一覧の行表示・購入日・行単位チップ、食材詳細hero「期限アラートN件」、ホーム行単位アラート、キーボード完了ボタン、買い物リスト確認、矢印ガイド正式化）。2026-12-31にStarterプランのMCP上限で未実施
 - [ ] 買い物完了時の在庫追加で保存場所を選択できるようにする（食材マスタの `storage_type`（英語表記 `fridge`/`freezer`/`pantry`）を初期値にする。今は冷蔵固定）
 - [ ] ダークモード本対応（現在はライト固定。色トークンの動的化が必要）

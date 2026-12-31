@@ -1,0 +1,97 @@
+-- 調味料の存在判定（2026-12-31決定）サーバー側変更案
+--
+-- 方針: category='調味料' の食材は残量管理しない。
+--   - 在庫（inventory）に1行でもあれば量の比較なしで充足（不足0）
+--   - 在庫に無ければ不足扱い
+--   - 調味料以外は従来通り量比較
+-- レシピ側の必要量（recipe_ingredients.amount/unit）はそのまま残す。
+--
+-- 【重要】rpc_recipe_summary / rpc_recipe_requirements /
+-- v_recipe_summary / v_recipe_requirements_with_stock の定義は
+-- リポジトリに無く、DB側のみにある。そのため本ファイルは
+-- そのまま実行するマイグレーションではなく、
+--   1. 現在の定義を取得するクエリ
+--   2. 取得した定義へ差し込む判定ロジックの変更案（コメント内）
+-- をまとめたもの。定義を確認せずに create or replace で上書きしないこと
+-- （戻り値の列・型が変わるとアプリのデコードが壊れる）。
+--
+-- クライアント側は先行実装済み:
+--   - レシピ詳細の不足判定・canCook/shortageCount は材料ごとに数え直す
+--   - ホームの買い物リスト生成・あと一品提案も存在判定で数え直す
+-- 残るのは一覧系（ホーム提案・今日の献立・お気に入り・食材詳細の
+-- 関連レシピ）が使う rpc_recipe_summary の can_cook /
+-- shortage_items_count で、これは本SQL適用まで旧判定のまま。
+
+-- ============================================================
+-- 1. 現在の定義を取得するクエリ（SQL Editorで実行して確認）
+-- ============================================================
+-- select pg_get_functiondef(p.oid)
+-- from pg_proc p
+-- join pg_namespace n on n.oid = p.pronamespace
+-- where n.nspname = 'public'
+--   and p.proname in ('rpc_recipe_summary', 'rpc_recipe_requirements');
+--
+-- select viewname, definition
+-- from pg_views
+-- where schemaname = 'public'
+--   and viewname in ('v_recipe_summary', 'v_recipe_requirements_with_stock');
+
+-- ============================================================
+-- 2. 変更案: rpc_recipe_requirements 側
+-- ============================================================
+-- 材料行ごとに、食材カテゴリと「在庫に存在するか」を出し、
+-- shortage_amount を調味料だけ存在判定に切り替える。
+-- 想定する既存の材料集計（recipe_ingredients ri
+--   join ingredients i on i.id = ri.ingredient_id、
+--   在庫は inventory inv（inv.ingredients_id = i.id、
+--   inv.user_id = auth.uid()）を集計）に対して、
+-- 以下の式へ差し替える。列の追加は ingredient_category のみ
+-- （クライアントは任意デコード対応済み。既存列は変えない）。
+--
+--   i.category as ingredient_category,
+--   case
+--     when i.category = '調味料' then
+--       case when exists (
+--         select 1 from public.inventory inv
+--         where inv.user_id = auth.uid()
+--           and inv.ingredients_id = i.id
+--       ) then 0
+--       else coalesce(ri.amount, 1)  -- 無い調味料は不足（買う量は必要量）
+--       end
+--     else <従来の shortage_amount 計算>
+--   end as shortage_amount
+--
+-- in_stock_amount は従来通りでよい（表示・参考用）。
+-- 調味料の充足判定に in_stock_amount の大小は使わない。
+
+-- ============================================================
+-- 3. 変更案: rpc_recipe_summary 側
+-- ============================================================
+-- shortage_items_count / can_cook の集計条件を以下に切り替える。
+-- 材料ごとの不足判定は requirements 側と同じ式を使う
+-- （ビュー v_recipe_requirements_with_stock を集計している場合は、
+--   ビュー側の shortage_amount を上記2の式に直せば
+--   shortage_amount > 0 の件数集計はそのまま流用できる）。
+--
+--   count(*) filter (
+--     where case
+--       when i.category = '調味料' then not exists (
+--         select 1 from public.inventory inv
+--         where inv.user_id = auth.uid()
+--           and inv.ingredients_id = i.id
+--       )
+--       else <従来の不足条件（shortage_amount > 0 等）>
+--     end
+--   ) as shortage_items_count,
+--   -- can_cook は shortage_items_count = 0 と等価に保つ。
+--   -- null を返さないこと（クライアントは null を false に寄せるが、
+--   -- 判定として正しくないため coalesce(..., 0) = 0 の形にする）
+
+-- ============================================================
+-- 4. 適用後の検証クエリ案
+-- ============================================================
+-- 調味料だけが不足しているレシピが can_cook=false になること、
+-- 在庫に調味料を1行足すと can_cook=true に変わること、
+-- 逆に量が足りない調味料でも在庫にあれば不足に数えないことを、
+-- 実ユーザーで rpc_recipe_summary() を呼んで確認する。
+-- あわせて戻り値の列名・型が従来と同一か（+ingredient_category）を確認する。

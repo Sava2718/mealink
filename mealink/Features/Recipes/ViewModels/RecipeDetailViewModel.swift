@@ -127,6 +127,15 @@ final class RecipeDetailViewModel: ObservableObject {
             // Fetch ingredient requirements
             let requirementsRows = try await dataProvider.fetchRecipeRequirements(recipeId: recipeId)
 
+            // 調味料の存在判定・カテゴリ補完のため在庫も取得する（失敗時はRPCの値のみで判定）
+            let inventory = (try? await dataProvider.fetchAggregatedInventory()) ?? []
+            let inventoryById = Dictionary(inventory.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let inventoryByName = Dictionary(inventory.map { ($0.name.ingredientMatchKey(), $0) }, uniquingKeysWith: { first, _ in first })
+            func stockInfo(ingredientId: UUID?, name: String) -> AggregatedInventoryItem? {
+                if let ingredientId, let item = inventoryById[ingredientId] { return item }
+                return inventoryByName[name.ingredientMatchKey()]
+            }
+
             let ingredients: [RecipeIngredientDetail]
             if let savedRecipe {
                 // 編集済み材料でも在庫状況を確認できるよう、マスタ材料の在庫量を突き合わせる
@@ -145,24 +154,30 @@ final class RecipeDetailViewModel: ObservableObject {
                     } else {
                         shortage = nil
                     }
+                    let stock = stockInfo(ingredientId: ingredient.ingredientId, name: ingredient.name)
                     return RecipeIngredientDetail(
                         ingredientId: ingredient.ingredientId,
                         name: ingredient.name,
                         requiredAmount: ingredient.amount,
                         requiredUnit: unit,
                         inStockAmount: inStock,
-                        shortageAmount: shortage
+                        shortageAmount: shortage,
+                        category: stockRow?.ingredientCategory ?? stock?.category,
+                        existsInStock: stock != nil
                     )
                 }
             } else {
                 ingredients = requirementsRows.map { row in
-                    RecipeIngredientDetail(
+                    let stock = stockInfo(ingredientId: row.ingredientId, name: row.ingredientName)
+                    return RecipeIngredientDetail(
                         ingredientId: row.ingredientId,
                         name: row.ingredientName,
                         requiredAmount: row.requiredAmount,
                         requiredUnit: row.requiredUnit,
                         inStockAmount: row.inStockAmount,
-                        shortageAmount: row.shortageAmount
+                        shortageAmount: row.shortageAmount,
+                        category: row.ingredientCategory ?? stock?.category,
+                        existsInStock: stock != nil
                     )
                 }
             }
@@ -174,8 +189,10 @@ final class RecipeDetailViewModel: ObservableObject {
                 cookTime: summaryRow.cook_time,
                 servings: savedRecipe.map { Int($0.servings) } ?? summaryRow.servings,
                 photoUrl: summaryRow.photo_url,
-                canCook: savedRecipe == nil ? summaryRow.can_cook : !ingredients.contains { $0.status == .missing },
-                shortageCount: savedRecipe == nil ? summaryRow.shortage_items_count : ingredients.filter { $0.status == .missing }.count,
+                // 調味料の存在判定を反映するため、詳細では材料ごとの判定から数え直す
+                // （一覧側の can_cook / shortage_items_count はサーバーRPCのSQL適用で揃う）
+                canCook: ingredients.isEmpty ? summaryRow.can_cook : !ingredients.contains { $0.status == .missing },
+                shortageCount: ingredients.isEmpty ? summaryRow.shortage_items_count : ingredients.filter { $0.status == .missing }.count,
                 ingredients: ingredients
             )
 

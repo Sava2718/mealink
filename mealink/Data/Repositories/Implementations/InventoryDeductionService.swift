@@ -39,7 +39,7 @@ final class InventoryDeductionService {
         var skippedUnitMismatch: [String] = []
         let cookingEventId = try await createCookingEvent(recipe: recipe, userId: userId)
 
-        for ingredient in recipe.ingredients where ingredient.status != .seasoning {
+        for ingredient in recipe.ingredients where !ingredient.isSeasoning {
             guard let ingredientId = ingredient.ingredientId,
                   let requiredAmount = ingredient.requiredAmount else {
                 continue
@@ -174,7 +174,7 @@ final class InventoryDeductionService {
             title: recipe.name,
             servings_made: Double(recipe.servings ?? AppSettings.currentDefaultServings),
             used_ingredients: recipe.ingredients
-                .filter { $0.status != .seasoning }
+                .filter { !$0.isSeasoning }
                 .map {
                     UsedIngredientSnapshot(
                         ingredient_id: $0.ingredientId,

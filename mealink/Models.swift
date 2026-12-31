@@ -166,14 +166,20 @@ struct RecipeIngredientDetail: Identifiable {
     let requiredUnit: String
     let inStockAmount: Double?
     let shortageAmount: Double?
+    /// 食材マスタのカテゴリ（RPCが返さない場合は在庫側から補完。nilなら名前で推定）
+    var category: String? = nil
+    /// 在庫に1行でもあるか（調味料の存在判定用。量は見ない）
+    var existsInStock: Bool = false
+
+    /// 調味料かどうか。カテゴリが分かればそれが正で、無い場合だけ名前で推定する
+    var isSeasoning: Bool {
+        SeasoningPolicy.isSeasoning(category: category, name: name)
+    }
 
     var status: IngredientStatus {
-        // Seasonings (調味料) - typically "適量" or common seasonings
-        if requiredUnit == "適量" || name.contains("醤油") || name.contains("しょうゆ") ||
-           name.contains("塩") || name.contains("こしょう") || name.contains("胡椒") ||
-           name.contains("砂糖") || name.contains("みりん") || name.contains("酒") ||
-           name.contains("酢") || name.contains("味噌") || name.contains("油") {
-            return .seasoning
+        // 調味料は残量管理しない: 在庫にあれば量によらず充足、無ければ不足
+        if isSeasoning {
+            return existsInStock ? .seasoning : .missing
         }
         // Missing ingredients
         if let shortage = shortageAmount, shortage > 0 {
@@ -183,8 +189,27 @@ struct RecipeIngredientDetail: Identifiable {
         if let inStock = inStockAmount, let required = requiredAmount, inStock >= required {
             return .inStock
         }
+        if existsInStock && shortageAmount == nil {
+            return .inStock
+        }
         // Unknown (shouldn't happen but handle gracefully)
         return .unknown
+    }
+}
+
+/// 調味料の判定方針（2026-12-31決定）:
+/// 調味料は残量管理せず、在庫に存在すれば量の比較なしで充足、無ければ不足。
+/// レシピ側の必要量表示はそのまま残す。
+enum SeasoningPolicy {
+    static func isSeasoning(category: String?, name: String) -> Bool {
+        if let category {
+            return category == "調味料"
+        }
+        // カテゴリ不明時のフォールバック（旧来の名前推定）
+        return name.contains("醤油") || name.contains("しょうゆ") ||
+            name.contains("塩") || name.contains("こしょう") || name.contains("胡椒") ||
+            name.contains("砂糖") || name.contains("みりん") || name.contains("酒") ||
+            name.contains("酢") || name.contains("味噌") || name.contains("油")
     }
 }
 

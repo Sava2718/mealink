@@ -82,6 +82,8 @@ struct DBRecipeRequirementRow: Identifiable, Decodable, Hashable {
     let shortageAmount: Double?
     let recipeId: UUID?
     let recipeName: String?
+    /// 食材カテゴリ。現行RPCは返さないため任意（SQL適用後は ingredient_category で返る想定）
+    var ingredientCategory: String? = nil
 
     var id: String { "\(ingredientName)|\(requiredUnit)" }
 
@@ -94,6 +96,8 @@ struct DBRecipeRequirementRow: Identifiable, Decodable, Hashable {
         case shortageAmount = "shortage_amount"
         case recipeId = "recipe_id"
         case recipeName = "recipe_name"
+        case ingredientCategory = "ingredient_category"
+        case category
     }
 }
 
@@ -109,6 +113,8 @@ extension DBRecipeRequirementRow {
         shortageAmount = try container.decodeIfPresent(Double.self, forKey: .shortageAmount)
         recipeId = try container.decodeIfPresent(UUID.self, forKey: .recipeId)
         recipeName = try container.decodeIfPresent(String.self, forKey: .recipeName)
+        ingredientCategory = try container.decodeIfPresent(String.self, forKey: .ingredientCategory)
+            ?? container.decodeIfPresent(String.self, forKey: .category)
     }
 }
 
